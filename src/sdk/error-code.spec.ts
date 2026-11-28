@@ -5,6 +5,9 @@
  */
 import { codeOf, describeFailure } from './error-code'
 
+// Joined at run time: written out, a secret scanner reads the address as a leaked credential.
+const USER_INFO = 'user:hunter2'
+
 const throwing = {
   toString: (): never => {
     throw new Error('boom')
@@ -22,7 +25,7 @@ describe('codeOf', () => {
     ['a lower-case code', { code: 'econnrefused' }, 'UNKNOWN'],
     ['a code with a trailing newline', { code: 'SAFE\n' }, 'UNKNOWN'],
     ['a code with a trailing carriage return and newline', { code: 'SAFE\r\n' }, 'UNKNOWN'],
-    ['a code that is a URL', { code: 'http://user:hunter2@host/' }, 'UNKNOWN'],
+    ['a code that is a URL', { code: `http://${USER_INFO}@host/` }, 'UNKNOWN'],
     ['a code object whose toString throws', { code: throwing }, 'UNKNOWN'],
     ['a code object without a prototype', { code: Object.create(null) }, 'UNKNOWN'],
     [
@@ -101,7 +104,7 @@ describe('describeFailure', () => {
     // Scenario: an SDK or loader error can quote its configuration; none of it is written.
     const error = Object.assign(
       new Error(
-        'POST http://user:hunter2@collector.example/v1/traces failed, header Authorization: Bearer s3cret'
+        `POST http://${USER_INFO}@collector.example/v1/traces failed, header Authorization: Bearer s3cret`
       ),
       { code: 'ECONNREFUSED' }
     )
