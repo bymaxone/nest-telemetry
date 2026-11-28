@@ -30,6 +30,11 @@ jobs:
       run-format-check: true
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all
+      # Installs each of these at the floor of its declared range, then typechecks and tests.
+      peer-floor: >-
+        @bymax-one/nest-core @opentelemetry/api @opentelemetry/auto-instrumentations-node
+        @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation
+        @opentelemetry/resources @opentelemetry/sdk-node @opentelemetry/sdk-trace prom-client
       run-mutation: true
       mutation-source-globs: '^(src/)'
       # The per-push run is incremental and finishes in minutes; this ceiling is for the cold
