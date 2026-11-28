@@ -17,7 +17,7 @@
  * @layer scripts
  */
 
-import { readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -47,13 +47,17 @@ export function filesUnder(dir) {
  * A tree with no output is a missing build; a tree with no source has nothing to be older than.
  */
 export function judge(sources, outputs, root = '.') {
-  if (outputs.length === 0) return { ok: false, message: 'There is no build output: run `pnpm build` first.' }
+  if (outputs.length === 0)
+    return { ok: false, message: 'There is no build output: run `pnpm build` first.' }
   const oldest = outputs.reduce((a, b) => (b.mtimeMs < a.mtimeMs ? b : a))
-  const newest = sources.reduce((a, b) => (b.mtimeMs > a.mtimeMs ? b : a), { path: '', mtimeMs: -Infinity })
+  const newest = sources.reduce((a, b) => (b.mtimeMs > a.mtimeMs ? b : a), {
+    path: '',
+    mtimeMs: -Infinity
+  })
   if (newest.mtimeMs > oldest.mtimeMs) {
     return {
       ok: false,
-      message: `${relative(root, oldest.path)} is older than ${relative(root, newest.path)}: the build is stale, run \`pnpm build\` first.`,
+      message: `${relative(root, oldest.path)} is older than ${relative(root, newest.path)}: the build is stale, run \`pnpm build\` first.`
     }
   }
   return { ok: true, message: 'The build is newer than its sources.' }
@@ -71,7 +75,8 @@ export function parseOptions(argv) {
     }
     if (!['--src', '--dist', '--also'].includes(name)) throw new Error(`Unknown option ${name}.`)
     const given = args.next()
-    if (given.done || typeof given.value !== 'string' || given.value.startsWith('--')) throw new Error(`${name} needs a value.`)
+    if (given.done || typeof given.value !== 'string' || given.value.startsWith('--'))
+      throw new Error(`${name} needs a value.`)
     if (name === '--dist') options.dist = given.value
     else if (name === '--src') options.src.push(given.value)
     else options.also.push(given.value)
@@ -97,8 +102,16 @@ export function run(argv, root, env) {
     } catch (error) {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
     }
-    if (!found) return { status: 1, message: `PACKAGE_TARBALL names ${tarball}, which is not a file: pack the package first.` }
-    return { status: 0, message: 'PACKAGE_TARBALL is set: the tarball is measured, not dist/, so there is nothing to compare.' }
+    if (!found)
+      return {
+        status: 1,
+        message: `PACKAGE_TARBALL names ${tarball}, which is not a file: pack the package first.`
+      }
+    return {
+      status: 0,
+      message:
+        'PACKAGE_TARBALL is set: the tarball is measured, not dist/, so there is nothing to compare.'
+    }
   }
   const sources = options.src
     .flatMap((dir) => filesUnder(join(root, dir)))
@@ -114,7 +127,20 @@ export function run(argv, root, env) {
   return { status: verdict.ok ? 0 : 1, message: verdict.message }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/**
+ * Whether Node was started on this file. Both sides are resolved to real paths: a symlinked
+ * spelling that compared unequal would skip the run and still exit 0.
+ */
+function isEntryPoint() {
+  const entry = process.argv[1]
+  return (
+    entry !== undefined &&
+    existsSync(entry) &&
+    realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))
+  )
+}
+
+if (isEntryPoint()) {
   const { status, message } = run(process.argv.slice(2), process.cwd(), process.env)
   ;(status === 0 ? console.log : console.error)(status === 0 ? message : `✖ ${message}`)
   process.exit(status)
