@@ -359,9 +359,9 @@ Every `@opentelemetry/*` package is an optional peer. The `0.x` packages break b
 | Package                                     | Range      |
 | ------------------------------------------- | ---------- |
 | `@opentelemetry/api`                        | `^1.10.0`  |
-| `@opentelemetry/sdk-node`                   | `^0.301.0` |
+| `@opentelemetry/sdk-node`                   | `^0.301.2` |
 | `@opentelemetry/exporter-trace-otlp-http`   | `^0.301.0` |
-| `@opentelemetry/instrumentation`            | `^0.301.0` |
+| `@opentelemetry/instrumentation`            | `^0.301.2` |
 | `@opentelemetry/sdk-trace`                  | `^3.1.0`   |
 | `@opentelemetry/resources`                  | `^3.1.0`   |
 | `@opentelemetry/auto-instrumentations-node` | `^0.83.0`  |
