@@ -38,7 +38,7 @@ the whole suite still passes.
 - **Static mutants** are changes to code that runs once at module load, such as a constant table.
   Stryker cannot attribute a test to them.
   `stryker.config.json` sets `ignoreStatic: false`, so they are judged like any other mutant. The
-  run reported above had it on: its 81 ignored static mutants are counted there, not judged.
+  run reported above had `ignoreStatic` on: its 81 ignored static mutants are counted there, not judged.
 - **Compile errors** are mutants the TypeScript checker rejects. They cannot run, so they are
   excluded from the score, which is why the checker is enabled: a change that does not compile is not
   evidence about the tests.
