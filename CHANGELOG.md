@@ -8,6 +8,12 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [Unreleased]
+
+### Changed
+
+- Raised the minimum supported @opentelemetry/sdk-node and @opentelemetry/instrumentation to 0.301.2.
+
 ## [1.0.16] - 2026-11-27
 
 ### Fixed
