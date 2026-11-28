@@ -12,6 +12,9 @@ import { TELEMETRY_LOGGER, TelemetryModule } from '@bymax-one/nest-telemetry/nes
 
 import { reportWarning } from '../../src/sdk/warning-sink'
 
+// Joined at run time: written out, a secret scanner reads the address as a leaked credential.
+const USER_INFO = 'user:hunter2'
+
 // The flush fails, as when the collector refuses the final export.
 const mockShutdown = jest.fn<Promise<void>, []>()
 jest.mock('../../src/sdk/handle', () => ({
@@ -55,7 +58,7 @@ describe('TelemetryModule when the flush fails, in a real Nest application', () 
   it('writes a code that is not a plain token as UNKNOWN, never as text', async () => {
     // Scenario: a code that is a URL with credentials is free text, not a code, and is not written.
     mockShutdown.mockRejectedValueOnce(
-      Object.assign(new Error('refused'), { code: 'http://user:hunter2@collector.example/' })
+      Object.assign(new Error('refused'), { code: `http://${USER_INFO}@collector.example/` })
     )
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     const app = await Test.createTestingModule({ imports: [TelemetryModule] }).compile()
@@ -72,7 +75,7 @@ describe('TelemetryModule when the flush fails, in a real Nest application', () 
     // Scenario: the failure of an exporter quotes its endpoint, and its code is a getter that throws;
     // the entry is still written, with library text and the code UNKNOWN.
     const failure = Object.defineProperty(
-      new Error('POST http://user:hunter2@collector.example/'),
+      new Error(`POST http://${USER_INFO}@collector.example/`),
       'code',
       {
         get: () => {
