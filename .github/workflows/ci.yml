@@ -184,11 +184,13 @@ jobs:
   # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions
   #
   # For the same reason each unconditional job must have succeeded. Only
-  # `security`, conditional on the event and the repository visibility, may skip.
+  # `security`, conditional on the event and the repository visibility, and
+  # `full-mutation`, which runs only when the per-push mutation has no baseline,
+  # may skip.
   ci-pass:
     name: CI passed
     if: always()
-    needs: [ci, verify, security, secret-scan]
+    needs: [ci, verify, security, secret-scan, full-mutation]
     runs-on: ubuntu-latest
     # Once this is the required check, a hung runner holds every merge behind it
     # for GitHub's default of six hours. The job is one comparison, so a short
@@ -213,7 +215,9 @@ jobs:
           VERIFY_RESULT: ${{ needs.verify.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           SECRET_SCAN_RESULT: ${{ needs.secret-scan.result }}
+          FULL_MUTATION_RESULT: ${{ needs.full-mutation.result }}
         run: |
           [[ "$CI_RESULT" == success && "$VERIFY_RESULT" == success ]] || exit 1
           [[ "$SECRET_SCAN_RESULT" == success ]] || exit 1
           [[ "$SECURITY_RESULT" == success || "$SECURITY_RESULT" == skipped ]] || exit 1
+          [[ "$FULL_MUTATION_RESULT" == success || "$FULL_MUTATION_RESULT" == skipped ]] || exit 1
