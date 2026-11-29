@@ -1,7 +1,8 @@
 /**
  * @fileoverview Tests the aggregate job of the CI workflow, the single check a merge can require:
  * it runs the job's own shell script against dependency results. A job with no condition of its own
- * must have succeeded; only the conditional `security` and `full-mutation` may be skipped.
+ * must have succeeded; the conditional `security` may be skipped, and `full-mutation` must have
+ * succeeded when a full run is due and been skipped otherwise.
  * @layer scripts
  */
 
@@ -19,7 +20,7 @@ const JOB = WORKFLOW.split('\n  ci-pass:\n')[1] ?? ''
 /** The jobs the aggregate waits for. */
 const NEEDS = (/\n {4}needs: \[([^\]]+)\]\n/.exec(JOB)?.[1] ?? '').split(',').map((n) => n.trim())
 
-/** The jobs with a condition of their own, the only ones that may be skipped. */
+/** The jobs with a condition of their own, the only ones an ordinary run may skip. */
 const CONDITIONAL = ['security', 'full-mutation']
 
 /** The shell script of the aggregate's last step: the one that decides. */
@@ -35,10 +36,18 @@ function variables() {
   return new Map(pairs.map((pair) => [pair[2], pair[1]]))
 }
 
-/** The exit status of the deciding script for the given results; every other job succeeded. */
-function decide(results) {
-  const env = { PATH: process.env.PATH }
-  for (const [job, name] of variables()) env[name] = results[job] ?? 'success'
+/** What the aggregate expects of the dispatch, as the workflow writes it. */
+const EXPECTED = "${{ needs.ci.outputs.mutation-full-needed == 'true' && 'success' || 'skipped' }}"
+
+/**
+ * The exit status of the deciding script for the given results. A job not named succeeded, except
+ * the dispatch, which has the result a run of that kind gives it.
+ */
+function decide(results, { due = false } = {}) {
+  const expected = due ? 'success' : 'skipped'
+  const env = { PATH: process.env.PATH, FULL_MUTATION_EXPECTED: expected }
+  const ordinary = { 'full-mutation': expected }
+  for (const [job, name] of variables()) env[name] = results[job] ?? ordinary[job] ?? 'success'
   return spawnSync('bash', ['-e', '-c', script()], { env }).status
 }
 
@@ -66,6 +75,16 @@ describe('CI aggregate', () => {
     assert.equal(decide({}), 0)
     for (const job of CONDITIONAL) assert.equal(decide({ [job]: 'skipped' }), 0, job)
     assert.equal(decide(Object.fromEntries(CONDITIONAL.map((job) => [job, 'skipped']))), 0)
+    assert.equal(decide({}, { due: true }), 0)
+  })
+
+  // The expectation comes from the output of `ci`, so the line that derives it is part of the gate.
+  it('expects the dispatch to run exactly when ci asks for a full run', () => {
+    assert.ok(JOB.includes(`\n          FULL_MUTATION_EXPECTED: ${EXPECTED}\n`))
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      assert.notEqual(decide({ 'full-mutation': result }, { due: true }), 0, `due, ${result}`)
+    }
+    assert.notEqual(decide({ 'full-mutation': 'success' }), 0, 'not due, success')
   })
 
   // A skip of an unconditional job means the graph is broken, and a skip reports success.
