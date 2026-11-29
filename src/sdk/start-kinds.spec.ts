@@ -5,7 +5,7 @@
  */
 import { clearHandle, clearPendingStart, currentHandle } from './handle'
 import { MAX_OPTION_ENTRIES, TelemetryOptionError } from './option-kinds'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 import type { TelemetryOptions } from './types'
 
 const mockSdkInstance = {
@@ -52,6 +52,12 @@ async function refusal(options: unknown): Promise<unknown> {
     (error: unknown) => error
   )
 }
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
+})
 
 beforeEach(() => {
   mockSdkInstance.shutdown.mockResolvedValue(undefined)

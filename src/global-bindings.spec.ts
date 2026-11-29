@@ -13,14 +13,17 @@ import { join } from 'node:path'
 
 import ts from 'typescript'
 
-import { GUARDED_BUILTINS } from './sdk/prototype-guard'
-
 type Exemption = { file: string; scope: string; text: string; reason: string }
 
-/** The global bindings the guard reads: the first name of each row of its table. */
-const GUARDED_GLOBALS = new Set(
-  GUARDED_BUILTINS.map(([expression]) => /^\w+/.exec(expression)?.[0] ?? expression)
-)
+/** The global bindings the guard reads: the first name of each row of its table, once the guard loaded. */
+let GUARDED_GLOBALS: ReadonlySet<string>
+
+beforeAll(async () => {
+  const { GUARDED_BUILTINS } = await import('./sdk/prototype-guard')
+  GUARDED_GLOBALS = new Set(
+    GUARDED_BUILTINS.map(([expression]) => /^\w+/.exec(expression)?.[0] ?? expression)
+  )
+})
 
 /** The function whose reads are the check itself: it reads the bindings when it runs, by design. */
 const CHECK = { file: 'sdk/prototype-guard.ts', scope: 'readBuiltins' }

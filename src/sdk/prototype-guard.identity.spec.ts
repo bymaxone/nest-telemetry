@@ -6,11 +6,19 @@
  */
 import { runInNewContext } from 'node:vm'
 
-import { readBuiltins } from './prototype-guard'
-import type { pollutedNames as PollutedNames } from './prototype-guard'
+import type {
+  pollutedNames as PollutedNames,
+  readBuiltins as ReadBuiltins
+} from './prototype-guard'
 
 /** The `Object.prototype` of a fresh realm, whose functions have the engine's text and another identity. */
 const fresh = runInNewContext('Object.prototype') as object
+
+let readBuiltins: typeof ReadBuiltins
+
+beforeAll(async () => {
+  ;({ readBuiltins } = await import('./prototype-guard'))
+})
 
 /** The descriptor of a name on the root prototype of this realm. */
 function descriptorOf(name: string): PropertyDescriptor {
@@ -38,7 +46,11 @@ function loadGuard(): typeof PollutedNames {
 }
 
 describe("a standard function swapped for the fresh realm's own, of the same text", () => {
-  const { pollutedNames } = require('./prototype-guard') as { pollutedNames: typeof PollutedNames }
+  let pollutedNames: typeof PollutedNames
+
+  beforeAll(async () => {
+    ;({ pollutedNames } = await import('./prototype-guard'))
+  })
 
   it.each([
     ['value', 'toString', 'value'],

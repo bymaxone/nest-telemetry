@@ -4,7 +4,7 @@
  * @layer sdk
  */
 import { clearHandle, clearPendingStart } from './handle'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 
 const mockSdkInstance = {
   start: jest.fn<void, []>(),
@@ -37,6 +37,12 @@ jest.mock('@opentelemetry/resources', () => ({
   processDetector: {},
   serviceInstanceIdDetector: {}
 }))
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
+})
 
 beforeEach(() => {
   mockNodeSdk.mockClear()

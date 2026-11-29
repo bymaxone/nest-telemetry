@@ -4,8 +4,15 @@
  */
 import { runInNewContext } from 'node:vm'
 
-import { GUARDED_BUILTINS, pollutedNames, readBuiltins } from './prototype-guard'
 import { buildRedactedQueryParams } from './redaction'
+
+let GUARDED_BUILTINS: GuardModule['GUARDED_BUILTINS']
+let pollutedNames: GuardModule['pollutedNames']
+let readBuiltins: GuardModule['readBuiltins']
+
+beforeAll(async () => {
+  ;({ GUARDED_BUILTINS, pollutedNames, readBuiltins } = await import('./prototype-guard'))
+})
 
 /** Runs `run` with a descriptor put on the root prototype, and removes or restores it after. */
 function plant(name: string, descriptor: PropertyDescriptor, run: () => void): void {
@@ -171,10 +178,11 @@ async function loadGuard(): Promise<GuardModule> {
 }
 
 /** One row per guarded member: the expression of its object, and its name. */
-const MEMBERS: (readonly [number, string, string | symbol])[] = GUARDED_BUILTINS.flatMap(
-  ([expression, names], at) =>
+function members(): (readonly [number, string, string | symbol])[] {
+  return GUARDED_BUILTINS.flatMap(([expression, names], at) =>
     names.map((name): readonly [number, string, string | symbol] => [at, expression, name])
-)
+  )
+}
 
 /** The members that decision paths reach by iterating, with the object that holds each. */
 const ITERATION: (readonly [string, object, string | symbol])[] = [
@@ -212,11 +220,14 @@ describe('the built-ins that the SDK calls on a decision path', () => {
     expect(pollutedNames()).toBe(0)
   })
 
-  it.each(MEMBERS)(
-    'counts row %s %s.%s once it is replaced by another function',
-    (row, _expression, name) => {
-      // Scenario: code that ran after the library loaded assigned its own function over a member the SDK calls;
-      // the realm is no longer one telemetry can trust, so the count is not zero.
+  it('counts each row of the table once its member is replaced by another function', () => {
+    // Scenario: code that ran after the library loaded assigned its own function over a member the SDK calls;
+    // the realm is no longer one telemetry can trust, so the count is not zero, and it is zero again once the
+    // member is put back. The table is read once the module loaded, so a member that fails is named here.
+    const rows = members()
+    const missed: string[] = []
+    expect(rows.length).toBeGreaterThan(0)
+    for (const [row, expression, name] of rows) {
       let counted = 0
       replacing(
         row,
@@ -226,10 +237,11 @@ describe('the built-ins that the SDK calls on a decision path', () => {
           counted = pollutedNames()
         }
       )
-      expect(counted).toBeGreaterThan(0)
-      expect(pollutedNames()).toBe(0)
+      const after = pollutedNames()
+      if (counted <= 0 || after !== 0) missed.push(`row ${row} ${expression}.${String(name)}`)
     }
-  )
+    expect(missed).toEqual([])
+  })
 
   it('counts a member that was deleted', () => {
     // Scenario: a deleted member is a change as much as a replaced one, and is put back after.

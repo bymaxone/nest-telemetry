@@ -5,14 +5,24 @@
  */
 import { register } from 'node:module'
 
-import { ESM_HOOK_SPECIFIER, bootFromEnvironment } from './boot'
-import type { BootDependencies } from './boot'
+import type {
+  BootDependencies,
+  ESM_HOOK_SPECIFIER as EsmHookSpecifier,
+  bootFromEnvironment as BootFromEnvironment
+} from './boot'
 import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
 
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
 const USER_INFO = 'user:hunter2'
 
 jest.mock('node:module', () => ({ register: jest.fn() }))
+
+let ESM_HOOK_SPECIFIER: typeof EsmHookSpecifier
+let bootFromEnvironment: typeof BootFromEnvironment
+
+beforeAll(async () => {
+  ;({ ESM_HOOK_SPECIFIER, bootFromEnvironment } = await import('./boot'))
+})
 
 const PARENT = 'file:///app/node_modules/@bymax-one/nest-telemetry/dist/register/index.mjs'
 
