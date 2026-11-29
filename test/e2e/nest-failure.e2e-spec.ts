@@ -170,24 +170,18 @@ describe('TelemetryModule when the flush fails, in a real Nest application', () 
     // Scenario: the application binds a logger whose methods return a promise, and the promise
     // rejects while the failed flush is reported, as a network sink that is down does.
     mockShutdown.mockRejectedValueOnce(new Error('collector refused'))
-    const unhandled = jest.fn()
+    // The fallback write is the check: it runs only from the handler the rejection gets.
     const nestLogger = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
-    process.on('unhandledRejection', unhandled)
-    try {
-      const errorStructured = jest.fn(() => Promise.reject(new Error('sink is down')))
-      const app = await Test.createTestingModule({
-        imports: [TelemetryModule],
-        providers: [{ provide: TELEMETRY_LOGGER, useValue: { errorStructured } }]
-      }).compile()
-      await app.init()
-      await expect(app.close()).resolves.toBeUndefined()
-      await new Promise((resolve) => setImmediate(resolve))
-      expect(errorStructured).toHaveBeenCalledTimes(1)
-      expect(unhandled).not.toHaveBeenCalled()
-      expect(nestLogger).toHaveBeenCalledWith(flushFailed('UNKNOWN'))
-    } finally {
-      process.off('unhandledRejection', unhandled)
-    }
+    const errorStructured = jest.fn(() => Promise.reject(new Error('sink is down')))
+    const app = await Test.createTestingModule({
+      imports: [TelemetryModule],
+      providers: [{ provide: TELEMETRY_LOGGER, useValue: { errorStructured } }]
+    }).compile()
+    await app.init()
+    await expect(app.close()).resolves.toBeUndefined()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(errorStructured).toHaveBeenCalledTimes(1)
+    expect(nestLogger).toHaveBeenCalledWith(flushFailed('UNKNOWN'))
   })
   it.each([
     ['a failed span export', 'BYMAX_TELEMETRY_EXPORT_FAILED', 'warnStructured'],
@@ -197,52 +191,41 @@ describe('TelemetryModule when the flush fails, in a real Nest application', () 
     async (_what, code, method) => {
       // Scenario: the application's logger takes the runtime warning and its promise rejects, so the
       // logger never wrote it; the warning then takes the process channel instead of vanishing.
+      // The process warning is the check: it is emitted only from the handler the rejection gets.
       const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
-      const unhandled = jest.fn()
-      process.on('unhandledRejection', unhandled)
-      try {
-        const logger = { [method]: jest.fn(() => Promise.reject(new Error('sink is down'))) }
-        const app = await Test.createTestingModule({
-          imports: [TelemetryModule],
-          providers: [{ provide: TELEMETRY_LOGGER, useValue: logger }]
-        }).compile()
-        await app.init()
-        reportWarning({ code, text: `warning ${code}`, fields: { kind: 'otlp-http traces' } })
-        await new Promise((resolve) => setImmediate(resolve))
-        expect(emitWarning).toHaveBeenCalledWith(`warning ${code}`, {
-          type: 'Warning',
-          code,
-          detail: ''
-        })
-        expect(unhandled).not.toHaveBeenCalled()
-        await app.close()
-      } finally {
-        process.off('unhandledRejection', unhandled)
-      }
+      const logger = { [method]: jest.fn(() => Promise.reject(new Error('sink is down'))) }
+      const app = await Test.createTestingModule({
+        imports: [TelemetryModule],
+        providers: [{ provide: TELEMETRY_LOGGER, useValue: logger }]
+      }).compile()
+      await app.init()
+      reportWarning({ code, text: `warning ${code}`, fields: { kind: 'otlp-http traces' } })
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(emitWarning).toHaveBeenCalledWith(`warning ${code}`, {
+        type: 'Warning',
+        code,
+        detail: ''
+      })
+      await app.close()
     }
   )
   it('raises nothing when the process warning that replaces a rejected report throws', async () => {
     // Scenario: the application's logger rejects and the process channel fails as well; the report is
     // best effort, so neither failure may surface as an unhandled rejection.
-    jest.spyOn(process, 'emitWarning').mockImplementation(() => {
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => {
       throw new Error('warning channel failed')
     })
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
-    try {
-      const warnStructured = jest.fn(() => Promise.reject(new Error('sink is down')))
-      const app = await Test.createTestingModule({
-        imports: [TelemetryModule],
-        providers: [{ provide: TELEMETRY_LOGGER, useValue: { warnStructured } }]
-      }).compile()
-      await app.init()
-      reportWarning({ code: 'BYMAX_TELEMETRY_EXPORT_FAILED', text: 'export failed', fields: {} })
-      await new Promise((resolve) => setImmediate(resolve))
-      expect(warnStructured).toHaveBeenCalledTimes(1)
-      expect(unhandled).not.toHaveBeenCalled()
-      await app.close()
-    } finally {
-      process.off('unhandledRejection', unhandled)
-    }
+    const warnStructured = jest.fn(() => Promise.reject(new Error('sink is down')))
+    const app = await Test.createTestingModule({
+      imports: [TelemetryModule],
+      providers: [{ provide: TELEMETRY_LOGGER, useValue: { warnStructured } }]
+    }).compile()
+    await app.init()
+    reportWarning({ code: 'BYMAX_TELEMETRY_EXPORT_FAILED', text: 'export failed', fields: {} })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(warnStructured).toHaveBeenCalledTimes(1)
+    // The rejection reached the handler: the process warning it falls back to was tried once.
+    expect(emitWarning).toHaveBeenCalledTimes(1)
+    await app.close()
   })
 })

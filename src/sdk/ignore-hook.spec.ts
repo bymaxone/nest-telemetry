@@ -67,14 +67,12 @@ describe('guardIgnoreHook', () => {
   })
 
   it('takes the rejection of a promise and reports it once', async () => {
-    // Scenario: an unhandled rejection would end the process of the host.
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
+    // Scenario: an unhandled rejection would end the process of the host. A listener here would never
+    // fire, since a spec's process is Jest's copy of it: the real-process cases in
+    // test/e2e/ignore-hook.e2e-spec.ts check that the process lives.
     const hook = guardIgnoreHook(() => Promise.reject(new Error('secret')))
     expect([hook(request), hook(request)]).toEqual([false, false])
     await new Promise((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', unhandled)
-    expect(unhandled).not.toHaveBeenCalled()
     expect(codes(emitWarning)).toEqual([CODE])
     expect(String(emitWarning.mock.calls[0]?.[0])).toContain('ignoreIncomingRequest')
     expect(String(emitWarning.mock.calls[0]?.[0])).not.toContain('secret')
@@ -82,14 +80,10 @@ describe('guardIgnoreHook', () => {
 
   it('takes the rejection of a promise whose own then is not callable', async () => {
     // Scenario: it is still a promise, so it must neither ignore the request nor stay unhandled.
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
     const answer = Promise.reject(new Error('shadowed'))
     Object.defineProperty(answer, 'then', { value: undefined })
     expect(guardIgnoreHook(() => answer)(request)).toBe(false)
     await new Promise((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', unhandled)
-    expect(unhandled).not.toHaveBeenCalled()
     expect(codes(emitWarning)).toEqual([CODE])
   })
 
@@ -116,12 +110,8 @@ describe('guardIgnoreHook', () => {
     ['rejects with', (_onValue, onReason): void => onReason(Promise.reject(new Error('reason')))]
   ])('takes the rejection of a promise that a thenable %s', async (_how, then) => {
     // Scenario: the thenable only does this because the guard called its then, so the guard takes it.
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
     expect(guardIgnoreHook(() => ({ then }))(request)).toBe(false)
     await new Promise((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', unhandled)
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('does not ignore the request when the then of a thenable throws', () => {

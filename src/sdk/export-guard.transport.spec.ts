@@ -388,27 +388,20 @@ describe('a transport behind a guarded exporter', () => {
 
     it('takes the rejection of a promise it drops, so the refusal is not followed by an unhandled rejection', async () => {
       // Scenario: a provider that pollutes the prototype and returns a rejecting promise is refused without the
-      // promise becoming an unhandled rejection.
-      const unhandled = jest.fn()
-      process.on('unhandledRejection', unhandled)
-      try {
-        const rejecting = armed(() => {
-          polluted.mockReturnValue(1)
-          return Promise.reject(new Error('provider failed'))
-        })
-        expect(() => rejecting()).toThrow('so the batch was dropped')
-        await new Promise((resolve) => setImmediate(resolve))
-        expect(unhandled).not.toHaveBeenCalled()
-      } finally {
-        process.off('unhandledRejection', unhandled)
-      }
+      // promise becoming an unhandled rejection. A listener here would never fire, since a spec's process is Jest's
+      // copy of it: the real-process case in test/e2e/export-attempts.e2e-spec.ts counts the unhandled rejections.
+      const rejecting = armed(() => {
+        polluted.mockReturnValue(1)
+        return Promise.reject(new Error('provider failed'))
+      })
+      expect(() => rejecting()).toThrow('so the batch was dropped')
+      await new Promise((resolve) => setImmediate(resolve))
     })
 
     it('takes the value of a fulfilled promise it drops too, so a planted getter named then is never read from it', async () => {
       // Scenario: a promise that fulfils with an object, with a throwing getter named then planted after it was
       // made, is dropped with a handler for the value as well: passing the value on would read the getter and
-      // raise an unhandled rejection.
-      const unhandled = jest.fn()
+      // raise an unhandled rejection. The real-process case in test/e2e/export-attempts.e2e-spec.ts counts those.
       const fulfilling = armed(() => {
         polluted.mockReturnValue(1)
         const answer = Promise.resolve({ 'x-host': 'yes' })
@@ -420,7 +413,6 @@ describe('a transport behind a guarded exporter', () => {
         })
         return answer
       })
-      process.on('unhandledRejection', unhandled)
       let refusal: unknown
       try {
         try {
@@ -431,10 +423,8 @@ describe('a transport behind a guarded exporter', () => {
         await new Promise((resolve) => setImmediate(resolve))
       } finally {
         delete (Object.prototype as unknown as Record<string, unknown>)['then']
-        process.off('unhandledRejection', unhandled)
       }
       expect((refusal as Error).message).toContain('so the batch was dropped')
-      expect(unhandled).not.toHaveBeenCalled()
     })
 
     it('never calls the then of an answer that only looks like a promise', () => {

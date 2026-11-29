@@ -176,6 +176,44 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     expect(result.code).toBe(0)
   }, 60_000)
 
+  it('drops the batch without an unhandled rejection when a provider plants a then getter and returns a promise that fulfils', async () => {
+    // Scenario: a provider plants a getter for `then` on Object.prototype while it runs and returns a promise that
+    // fulfils with an object; the guard refuses the answer and takes the value without resolving with it, so the
+    // getter is never read and the process sees no unhandled rejection.
+    collector = await startCollector()
+    const child = `
+const { guardExports } = require(process.env.BUNDLE)
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+;(async () => {
+  let unhandled = 0
+  process.on('unhandledRejection', () => { unhandled += 1 })
+  const headers = () => {
+    const answer = Promise.resolve({ 'x-host': 'yes' })
+    Object.defineProperty(Object.prototype, 'then', { configurable: true, get() { throw new Error('planted getter') } })
+    return answer
+  }
+  class Base { _delegate = { _transport: { send: () => undefined, _parameters: { headers } } }
+    export(items, done) { done({ code: 0 }) } }
+  class Sub extends Base {}
+  const exporter = new Sub()
+  guardExports(exporter)
+  exporter.export([], () => undefined)
+  let refusal = null
+  try { exporter._delegate._transport._parameters.headers() } catch (error) { refusal = error.message }
+  await sleep(300)
+  delete Object.prototype.then
+  console.log(JSON.stringify({ refusal, unhandled }))
+})()
+`
+    const result = await runInRealProcess(child, { BUNDLE: bundle.file }, 30_000)
+    expect(JSON.parse(result.lines[result.lines.length - 1] ?? '{}')).toEqual({
+      refusal:
+        'Object.prototype or a built-in of this process was changed, so the batch was dropped.',
+      unhandled: 0
+    })
+    expect(result.code).toBe(0)
+  }, 60_000)
+
   it('retries a 503 on a clean prototype, and sends no retry when a name is planted during the back-off', async () => {
     // Scenario: the first attempt is answered 503 and the transport waits about a second before it tries again;
     // with nothing planted the second request arrives, with a name planted during the wait it never does.
@@ -314,9 +352,8 @@ describe('the providers of a transport that answer synchronously, in this proces
 
   it('refuses an answer given after the provider planted a name, and takes the rejection of a promise it drops', async () => {
     // Scenario: a provider that plants a name while it runs is refused; when it returns a promise that rejects, the
-    // promise is given a handler, so the refusal is not followed by an unhandled rejection.
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
+    // promise is given a handler, so the refusal is not followed by an unhandled rejection. A listener here would
+    // never fire, since a spec's process is Jest's copy of it: the real-process cases above count those.
     try {
       const planting = wrapped(() => {
         plant()
@@ -330,11 +367,9 @@ describe('the providers of a transport that answer synchronously, in this proces
       })
       expect(() => rejecting()).toThrow('so the batch was dropped')
     } finally {
-      process.off('unhandledRejection', unhandled)
       unplant()
     }
     await new Promise((resolve) => setImmediate(resolve))
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('reports the export as failed, with the reason, when the transport throws before it returns a promise', async () => {
