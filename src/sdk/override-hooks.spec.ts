@@ -155,6 +155,62 @@ describe('a hook passed through the overrides', () => {
     expect(trace.getSpan(hook() as Context)).toBeUndefined()
   })
 
+  it.each([
+    [
+      'rejects',
+      (): Promise<never> => Promise.reject(new Error('rejected')),
+      'A hook of instrumentations.overrides returned a promise. No instrumentation awaits one, so its answer and any rejection are dropped. Make the hook synchronous. Warned once.'
+    ],
+    [
+      'throws',
+      (): never => {
+        throw new Error('broken')
+      },
+      'A hook of instrumentations.overrides threw, and what it threw is dropped. Warned once.'
+    ]
+  ])('says what a hook that %s costs the host', async (_case, broken, text) => {
+    // Scenario: the warning is all the host sees, so it has to say what happened and name no value.
+    const hook = configured('http', 'requestHook', broken) as Hook
+
+    hook()
+
+    expect(emitWarning.mock.calls.map(([message]) => message)).toEqual([text])
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+
+  it('hands an empty list over empty', () => {
+    // Scenario: a host that clears a list of matchers must not get a member it never wrote.
+    expect(configured('express', 'ignoreLayers', [])).toEqual([])
+  })
+
+  it.each([
+    [
+      'rejects',
+      (): Promise<never> => Promise.reject(new Error('rejected')),
+      'A hook of instrumentations.overrides returned a promise. No instrumentation awaits one, so its answer and any rejection are dropped. Make the hook synchronous. Warned once.'
+    ],
+    [
+      'throws',
+      (): never => {
+        throw new Error('broken')
+      },
+      'A hook of instrumentations.overrides threw, and what it threw is dropped. Warned once.'
+    ]
+  ])('says what a hook that %s costs the host', async (_case, broken, text) => {
+    // Scenario: the warning is all the host sees, so it has to say what happened and name no value.
+    const hook = configured('http', 'requestHook', broken) as Hook
+
+    hook()
+
+    expect(emitWarning.mock.calls.map(([message]) => message)).toEqual([text])
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+
+  it('hands an empty list over empty', () => {
+    // Scenario: a host that clears a list of matchers must not get a member it never wrote.
+    expect(configured('express', 'ignoreLayers', [])).toEqual([])
+  })
+
   it.each(['express', 'koa', 'dns'])('guards a matcher in a list of %s', (name) => {
     // Scenario: a matcher is a hook too, and a promise would be truthy and ignore everything.
     const pattern = /health/
