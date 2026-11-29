@@ -13,7 +13,7 @@ heading here.
 ### Fixed
 
 - After its startup check has passed, the library calls the built-ins it read when it loaded, not a global binding, bar
-  `Promise` statics and the `Math`, `Error` and `Proxy` globals, which the check does not compare, so a global such as
+  `Promise` statics and the globals the check does not compare, so a global such as
   `Object` or `Set` that is replaced later no longer stands in for the one the check compared. The bundles that hold the
   start logic grow, and their size budgets were raised to match.
 
