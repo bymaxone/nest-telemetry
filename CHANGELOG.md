@@ -8,7 +8,7 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
-## [Unreleased]
+## [1.0.17] - 2026-11-29
 
 ### Changed
 
@@ -19,6 +19,19 @@ heading here.
 - A function set through `instrumentations.overrides` that returns a rejecting promise no longer ends the process with an unhandled rejection, and an asynchronous `ignoreIncomingRequestHook` there no longer leaves every request untraced. Every setting that is a function, and every function in a list of matchers, is wrapped: a throw or a promise is answered with `undefined` (a context with no span for `eventContextExtractor`) and reported once with `BYMAX_TELEMETRY_HOOK_THREW` or `BYMAX_TELEMETRY_HOOK_ASYNC`.
 - An `exception.message` or `exception.stacktrace` that is neither a string, a list nor empty, and a member of such a list that is neither a string nor empty, is now `[redacted]` by default instead of exported as recorded.
 - `BYMAX_TELEMETRY_WINSTON_TRANSPORT_MISSING` is no longer emitted while `OTEL_LOGS_EXPORTER` names `none`.
+- Size: the bundles that hold the start logic grow by about 0.4 KiB compressed with the changes above; their size
+  budgets were raised by that much.
+
+### Documentation
+
+- The README states the measured cost of the exception text redaction, why it has no time budget, how to bound
+  the texts it reads, and why a changed message can look the same as an unchanged one.
+
+### Apply to a derived backend
+
+Install `@opentelemetry/sdk-node` and `@opentelemetry/instrumentation` 0.301.2 or later in the 0.301 line. A
+function passed through `instrumentations.overrides` must answer synchronously: a promise is answered with
+`undefined` (a context with no span for `eventContextExtractor`). No option or export was added or removed.
 
 ## [1.0.16] - 2026-11-27
 
@@ -735,6 +748,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.0.17]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.17
 [1.0.16]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.16
 [1.0.15]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.15
 [1.0.14]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.14
