@@ -103,6 +103,7 @@ jobs:
             scorecard.dev:443
             stryker-mutator.io:443
             tsup.egoist.dev:443
+            v8.dev:443
             www.typescriptlang.org:443
 
       - name: Require a version tag
