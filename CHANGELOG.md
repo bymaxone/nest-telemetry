@@ -12,9 +12,9 @@ heading here.
 
 ### Fixed
 
-- After its startup check has passed, the library calls the built-ins it read when it loaded, not a global binding, so a global
-  such as `Object` or `Set` that is replaced later no longer stands in for the one the check compared. The bundles
-  that hold the start logic grow by 30 to 34 B compressed, and their size budgets were raised to match.
+- After its startup check has passed, the library calls the built-ins it read when it loaded, not a global binding, bar a
+  `Promise` static, so a global such as `Object` or `Set` that is replaced later no longer stands in for the one the check
+  compared. The bundles that hold the start logic grow, and their size budgets were raised to match.
 
 ## [1.0.17] - 2026-11-29
 
