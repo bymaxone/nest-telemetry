@@ -42,9 +42,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //   sdk 14,598          register 14,733       nest 2,862       observability 909
 //   sdk CJS 14,638      register CJS 171      nest CJS 2,876   observability CJS 927
 //
-// Calibration history:
-//   sdk, sdk CJS and register raised to measured + 30 B (14,628, 14,668 and 14,763 B): the
-//   built-ins used after load are now captured at load (DEC-255), about 40 B brotli.
+// The sdk, sdk CJS and register budgets are their measured sizes + 30 B (14,628, 14,668 and
+// 14,763 B). Those bundles capture at load every built-in they call after it, which costs them
+// 30 to 34 B brotli.
 const BUDGETS = [
   { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.2852 * 1024 },
   { name: 'register (node --import)', path: 'dist/register/index.mjs', brotli: 14.417 * 1024 },
