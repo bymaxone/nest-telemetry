@@ -20,8 +20,14 @@ const PINO = '@opentelemetry/instrumentation-pino'
 
 const ABSENT = [undefined, null] as const
 
-const env = readTelemetryEnvironment({})
-const signals = planSignals(readTelemetryEnvironment({ OTEL_LOGS_EXPORTER: 'otlp' }))
+// Built in beforeAll, not at the top of the file: a throw here then fails the cases instead of
+// failing the file before any case runs.
+let env: ReturnType<typeof readTelemetryEnvironment>
+let signals: ReturnType<typeof planSignals>
+beforeAll(() => {
+  env = readTelemetryEnvironment({})
+  signals = planSignals(readTelemetryEnvironment({ OTEL_LOGS_EXPORTER: 'otlp' }))
+})
 
 /** Options as a JavaScript caller can pass them, where a key may hold `null`. */
 function loose(options: object): TelemetryOptions {
@@ -29,7 +35,10 @@ function loose(options: object): TelemetryOptions {
 }
 
 describe('the instrumentation config, for an absent option', () => {
-  const baseline = buildInstrumentationConfig({}, signals)
+  let baseline: ReturnType<typeof buildInstrumentationConfig>
+  beforeAll(() => {
+    baseline = buildInstrumentationConfig({}, signals)
+  })
 
   it.each(
     ABSENT.flatMap((absent) => [

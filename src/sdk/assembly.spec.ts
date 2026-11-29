@@ -113,8 +113,14 @@ describe('buildResourceAttributes', () => {
 })
 
 describe('buildInstrumentationConfig', () => {
-  const noLogs = planSignals(environment())
-  const logs = planSignals(environment({ OTEL_LOGS_EXPORTER: 'otlp' }))
+  // Built in beforeAll, not in the describe body: a throw here then fails the cases instead of
+  // failing the file before any case runs.
+  let noLogs: SignalPlan
+  let logs: SignalPlan
+  beforeAll(() => {
+    noLogs = planSignals(environment())
+    logs = planSignals(environment({ OTEL_LOGS_EXPORTER: 'otlp' }))
+  })
 
   it('applies the safe defaults', () => {
     // Scenario: a host that passes nothing gets file-system tracing off, URL and Redis redaction
