@@ -24,9 +24,21 @@ Score = `(killed + timeout) / (killed + timeout + survived)` = `239 / 239 = 100.
 
 The workflow then runs the inventory gate in `enforce` mode: every unit test must have run in the
 mutation run.
-The one exempt spec reads the text of the source files to check which of them names `process.env`;
-it imports nothing from `src/`, so it executes no mutated code and judges no mutant. The reason is
-recorded next to the file name in `scripts/mutation-inventory.exempt.json`.
+Seven specs are exempt. None judges a mutant, and `scripts/mutation-inventory.exempt.json` records
+the reason next to each file name:
+
+| Spec                                         | What it does instead of judging a mutant                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `src/sdk/process-env-boundary.spec.ts`       | Reads the source text to check which file names `process.env`                       |
+| `src/check-function-length.spec.ts`          | Runs `scripts/check-function-length.mjs` as a child process                         |
+| `src/check-function-length.baseline.spec.ts` | Runs `scripts/check-function-length.mjs` as a child process                         |
+| `src/check-function-length.key.spec.ts`      | Runs `scripts/check-function-length.mjs` as a child process                         |
+| `src/readme-coverage.spec.ts`                | Reads the README, the subpath entry files and `src/sdk/environment.ts`              |
+| `src/decision-awaits.spec.ts`                | Reads the source text with the TypeScript compiler                                  |
+| `src/builtin-calls.spec.ts`                  | Reads the source text with the TypeScript compiler; imports only the table of names |
+
+The first six import nothing from `src/`. The last imports `GUARDED_BUILTINS` from
+`src/sdk/prototype-guard.ts`, and `jest.stryker.config.ts` leaves it out of the mutation run.
 
 ## What the number means
 
