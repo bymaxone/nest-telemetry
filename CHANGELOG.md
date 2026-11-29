@@ -8,13 +8,14 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
-## [Unreleased]
+## [1.0.18] - 2026-11-29
 
 ### Fixed
 
 - After its startup check has passed, the library calls the built-ins it read when it loaded, not a global binding, bar
-  `Promise` statics, so a global such as `Object` or `Set` that is replaced later no longer stands in for the one the check
-  compared. The bundles that hold the start logic grow, and their size budgets were raised to match.
+  `Promise` statics and the globals the check does not compare, so a global such as
+  `Object` or `Set` that is replaced later no longer stands in for the one the check compared. The bundles that hold the
+  start logic grow, and their size budgets were raised to match.
 
 ## [1.0.17] - 2026-11-29
 
@@ -756,6 +757,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.0.18]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.18
 [1.0.17]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.17
 [1.0.16]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.16
 [1.0.15]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.15
