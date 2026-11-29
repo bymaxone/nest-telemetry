@@ -129,7 +129,7 @@ export default [
       'prefer-const': 'error',
       'no-var': 'error',
       'no-empty': 'error',
-      'no-console': ['error', { allow: ['warn', 'error'] }],
+      'no-console': 'error',
 
       // Security — block dynamic code evaluation
       'no-eval': 'error',
@@ -315,7 +315,7 @@ export default [
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/explicit-function-return-type': 'error',
       '@typescript-eslint/explicit-module-boundary-types': 'error',
-      'no-console': ['error', { allow: ['warn', 'error'] }]
+      'no-console': 'error'
     }
   },
 
