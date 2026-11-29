@@ -9,11 +9,11 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-spec-headers.mjs')
 const roots = []
@@ -119,5 +119,31 @@ describe('the spec-header gate', () => {
     const { status, output } = run({ 'src/sdk/a.ts': 'export {}\n' })
     assert.equal(status, 1)
     assert.match(output, /No spec file found/)
+  })
+})
+
+describe('the command', () => {
+  // A skipped run exits 0, so a spelling that does not run the script passes the gate.
+  it('runs when its path goes through a symlink', () => {
+    // Scenario: the script is reached through a linked directory and judges an empty tree.
+    const root = mkdtempSync(join(tmpdir(), 'spec-headers-'))
+    roots.push(root)
+    symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
+    const script = join(root, 'linked', 'check-spec-headers.mjs')
+    const result = spawnSync(process.execPath, [script, root], { encoding: 'utf8' })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /No spec file found/)
+  })
+
+  it('does not run when it is only imported', () => {
+    // Scenario: another module imports the script with an argument that names no tree.
+    const importer = `await import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', importer, 'no-such-file'],
+      { cwd: tmpdir(), encoding: 'utf8' }
+    )
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout + result.stderr, '')
   })
 })
