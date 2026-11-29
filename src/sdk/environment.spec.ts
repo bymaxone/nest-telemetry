@@ -6,7 +6,12 @@
  */
 import { getBooleanFromEnv } from '@opentelemetry/core'
 
-import { readRatioSampler, readSamplerNearMiss, readTelemetryEnvironment } from './environment'
+import {
+  readRatioSampler,
+  readSamplerNearMiss,
+  readSdkLogsExporters,
+  readTelemetryEnvironment
+} from './environment'
 import type { TelemetryEnvironment } from './environment'
 
 describe('readRatioSampler', () => {
@@ -459,5 +464,27 @@ describe('a variable that only a prototype with no prototype holds', () => {
     expect(() => readTelemetryEnvironment(Object.create(parent) as NodeJS.ProcessEnv)).toThrow(
       expect.objectContaining({ option: 'env' })
     )
+  })
+})
+
+describe('readSdkLogsExporters', () => {
+  it('reads the names of the source it is given, as the SDK splits them', () => {
+    // Scenario: spaces and blank members are what a hand-written list holds.
+    expect(readSdkLogsExporters({ OTEL_LOGS_EXPORTER: ' console, ,none ' })).toEqual([
+      'console',
+      'none'
+    ])
+  })
+
+  it('reads the process environment by default', () => {
+    // Scenario: the SDK reads this variable there, whatever the host passed to the start.
+    const held = process.env['OTEL_LOGS_EXPORTER']
+    process.env['OTEL_LOGS_EXPORTER'] = 'none'
+    try {
+      expect(readSdkLogsExporters()).toEqual(['none'])
+    } finally {
+      if (held === undefined) delete process.env['OTEL_LOGS_EXPORTER']
+      else process.env['OTEL_LOGS_EXPORTER'] = held
+    }
   })
 })

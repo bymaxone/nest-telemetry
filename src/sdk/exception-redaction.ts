@@ -172,14 +172,20 @@ interface EndingSpan {
   readonly events: Parameters<NonNullable<SpanProcessor['onEnding']>>[0]['events']
 }
 
-/** Removes the quoted input from a string, or from each string of an array. */
+/** A string without the input it quotes, a hole as it is, and nothing of what is not text. */
+function redactParseErrorMember(member: unknown): unknown {
+  if (typeof member === 'string') return redactParseErrorText(member)
+  return member === null || member === undefined ? member : REDACTED
+}
+
+/**
+ * Removes the quoted input from a string, or from each string of an array. What is not text cannot be
+ * read for the input it holds, so it is replaced.
+ */
 function redactParseErrorValue(value: AttributeValue): AttributeValue {
-  if (typeof value === 'string') return redactParseErrorText(value)
-  if (!Array.isArray(value)) return value
+  if (!Array.isArray(value)) return redactParseErrorMember(value) as AttributeValue
   const elements: readonly unknown[] = value
-  return elements.map((element) =>
-    typeof element === 'string' ? redactParseErrorText(element) : element
-  ) as AttributeValue
+  return elements.map(redactParseErrorMember) as AttributeValue
 }
 
 /**

@@ -237,7 +237,7 @@ describe('the winston transport warning', () => {
     ])
     expect(warnings).toEqual([
       [
-        'Log forwarding is on and winston is installed, but @opentelemetry/winston-transport cannot be resolved from @opentelemetry/instrumentation-winston, so winston records will not be forwarded. Install @opentelemetry/winston-transport as a direct dependency of the application, or set instrumentations.sendLogs to false. Ignore this if the application never creates a winston logger, or if OTEL_LOGS_EXPORTER is none: nothing is forwarded then either way.',
+        'Log forwarding is on and winston is installed, but @opentelemetry/winston-transport cannot be resolved from @opentelemetry/instrumentation-winston, so winston records will not be forwarded. Install @opentelemetry/winston-transport as a direct dependency of the application, or set instrumentations.sendLogs to false. Ignore this if the application never creates a winston logger: nothing is forwarded then either way.',
         'Warning',
         'BYMAX_TELEMETRY_WINSTON_TRANSPORT_MISSING'
       ]

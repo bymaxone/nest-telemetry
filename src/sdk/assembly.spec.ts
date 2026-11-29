@@ -351,9 +351,8 @@ describe('buildInstrumentationConfig', () => {
       const viaOverride = (): boolean => true
       const viaOption = (): boolean => false
       const overrides = { [HTTP]: { ignoreIncomingRequestHook: viaOverride } }
-      expect(
-        buildInstrumentationConfig({ instrumentations: { overrides } }, noLogs)[HTTP]
-      ).toMatchObject({ ignoreIncomingRequestHook: viaOverride })
+      const alone = buildInstrumentationConfig({ instrumentations: { overrides } }, noLogs)
+      expect(ignoreHookOf(alone)({})).toBe(true)
       const both = buildInstrumentationConfig(
         { instrumentations: { overrides }, ignoreIncomingRequest: viaOption },
         noLogs
@@ -373,7 +372,8 @@ describe('buildInstrumentationConfig', () => {
           },
           noLogs
         )
-        expect(config[name]).toEqual({ dbStatementSerializer: serializer })
+        const held = config[name] as { dbStatementSerializer: () => string }
+        expect(held.dbStatementSerializer()).toBe('custom')
       }
     )
 

@@ -20,7 +20,7 @@ function absorbPromise(value: unknown): void {
  * @returns Whether it was one. Nothing is read from a primitive, so a `then` on a root prototype of
  *   primitives is never found.
  */
-function absorbThenable(answer: unknown): boolean {
+export function absorbThenable(answer: unknown): boolean {
   if (isPromise(answer)) {
     absorbHost(answer, ignore, ignore)
     return true

@@ -210,3 +210,14 @@ export function readSamplerNearMiss(source: NodeJS.ProcessEnv = process.env): st
   const folded = name.trim().toLowerCase()
   return SAMPLER_NAMES.find((known) => known === folded)
 }
+
+/**
+ * Reads the exporter names the SDK builds its log pipeline from.
+ *
+ * @param source - The environment to read. Defaults to the process environment, which is where the SDK
+ * reads `OTEL_LOGS_EXPORTER` whatever the host passed to the start.
+ * @returns The exporter names, empty when the variable names none.
+ */
+export function readSdkLogsExporters(source: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return readExporterList(read(source, 'OTEL_LOGS_EXPORTER'))
+}

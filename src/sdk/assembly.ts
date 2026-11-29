@@ -5,9 +5,11 @@
 import type { InstrumentationConfigMap } from '@opentelemetry/auto-instrumentations-node'
 
 import { emitWarning } from './emit-warning'
+import { readSdkLogsExporters } from './environment'
 import type { RatioSampler, TelemetryEnvironment } from './environment'
 import { guardIgnoreHook } from './ignore-hook'
 import { readOwnOrClass, requireBoolean, requireObject, settleOverrides } from './option-kinds'
+import { guardOverrideHooks } from './override-hooks'
 import { buildRedactedQueryParams, serializeRedisCommandName } from './redaction'
 import type { InstrumentationOptions, TelemetryOptions, UnsafeOptions } from './types'
 import { reportWarning } from './warning-sink'
@@ -71,6 +73,18 @@ export function planSignals(env: TelemetryEnvironment): SignalPlan {
       !env.logsExporters.includes('none') &&
       env.logsExporters.some((name) => LOG_EXPORTERS.has(name))
   }
+}
+
+/**
+ * Whether a log record can reach an exporter. With `none` in the process environment the SDK builds no
+ * log pipeline, whatever asked for logs.
+ *
+ * @param asked - The host's `instrumentations.sendLogs`.
+ * @param env - The parsed environment.
+ * @returns Whether records are forwarded.
+ */
+export function forwardsLogRecords(asked: boolean | undefined, env: TelemetryEnvironment): boolean {
+  return (asked ?? planSignals(env).sendLogs) && !readSdkLogsExporters().includes('none')
 }
 
 /**
@@ -289,7 +303,7 @@ export function buildInstrumentationConfig(
   const overrides = Object.create(null) as Record<string, Record<string, unknown>>
   for (const [name, config] of Object.entries(instrumentations.overrides ?? {})) {
     // `settleInstrumentations` copied the entry and dropped the settings that are absent.
-    overrides[name] = config as Record<string, unknown>
+    overrides[name] = guardOverrideHooks(config as Record<string, unknown>)
   }
   const redactRedis = options.unsafe?.disableRedisArgumentRedaction !== true
   const disableLogSending = !(instrumentations.sendLogs ?? signals.sendLogs)

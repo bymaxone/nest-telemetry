@@ -108,6 +108,29 @@ describe('a start with winston log forwarding on', () => {
   })
 
   it.each([
+    ['none', 0],
+    [' console , none ', 0],
+    ['console', 1]
+  ])(
+    'with sendLogs asked for and the process naming %p, warns %i times',
+    async (exporters, times) => {
+      // Scenario: the SDK builds the log pipeline from the process environment, and with "none" there
+      // it forwards nothing, so a missing transport loses nothing.
+      const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+      process.argv = [argv[0] ?? 'node', application(COMPLETE)]
+      const held = process.env['OTEL_LOGS_EXPORTER']
+      process.env['OTEL_LOGS_EXPORTER'] = exporters
+      try {
+        await startTelemetry({ serviceName: 'api', instrumentations: { sendLogs: true } })
+        expect(transportWarnings(emitWarning)).toHaveLength(times)
+      } finally {
+        if (held === undefined) delete process.env['OTEL_LOGS_EXPORTER']
+        else process.env['OTEL_LOGS_EXPORTER'] = held
+      }
+    }
+  )
+
+  it.each([
     ['winston is not installed', { ...COMPLETE, winston: false }],
     ['the auto-instrumentations package is not installed', { ...COMPLETE, bundle: false }],
     ['the winston instrumentation cannot be found', { ...COMPLETE, instrumentation: false }]

@@ -267,7 +267,8 @@ describe('parse-error text through the real SDK', () => {
   ])('takes events that hold no exception text %s', async (_what, redactExceptionText) => {
     // Scenario: spans carry events with no attributes, with other attributes, with a recorded
     // string (no stack), with an error that has no message (no message attribute) and with a
-    // message that is not a string. Each is exported, and nothing but the message changes.
+    // message that is not a string. Each is exported, and nothing but the message changes. A
+    // message that is not a string cannot be read, so it leaves in neither mode.
     const started = await startTelemetry({ env: {}, redactExceptionText })
     const tracer = trace.getTracer('e2e')
     const bare = tracer.startSpan('bare')
@@ -292,7 +293,7 @@ describe('parse-error text through the real SDK', () => {
     expect(body.includes('plain words')).toBe(!redactExceptionText)
     expect(body).toContain(redactExceptionText ? 'TypeError: [redacted]\\n    at ' : 'TypeError')
     // The closing brace keeps a number that only starts with 7, such as the process id, out.
-    expect(body.includes('"intValue":7}')).toBe(!redactExceptionText)
+    expect(body.includes('"intValue":7}')).toBe(false)
   })
 })
 
