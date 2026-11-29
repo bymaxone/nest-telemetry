@@ -57,7 +57,7 @@
     "class": "guarded"
   },
   "src/sdk/assembly.ts|method|.includes": {
-    "count": 1,
+    "count": 2,
     "class": "guarded"
   },
   "src/sdk/assembly.ts|method|.map": {

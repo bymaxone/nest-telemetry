@@ -4,6 +4,7 @@
  * @layer e2e
  */
 import { context, propagation, trace } from '@opentelemetry/api'
+import type { Context } from '@opentelemetry/api'
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
 
 import { ignorePaths, shutdownTelemetry, startTelemetry } from '@bymax-one/nest-telemetry'
@@ -195,9 +196,59 @@ describe('the configuration handed to the real auto-instrumentations', () => {
       }
     })
     expect(config[HTTP]).toEqual({
-      ignoreIncomingRequestHook: hook,
+      ignoreIncomingRequestHook: expect.any(Function),
       redactedQueryParams: [...DEFAULT_REDACTED_QUERY_PARAMS, 'sid']
     })
+  })
+
+  it('answers the instrumentation in place of a hook that throws or returns a promise', async () => {
+    // Scenario: no instrumentation awaits a hook, and not all of them catch one. A matcher in a list
+    // is a hook too, and the Lambda extractor's answer is read as a context.
+    const failing = (): never => {
+      throw new Error('hook failed')
+    }
+    const config = await configFor({
+      env: {},
+      instrumentations: {
+        overrides: {
+          [HTTP]: {
+            ignoreOutgoingRequestHook: failing,
+            requestHook: async (): Promise<never> => failing()
+          },
+          '@opentelemetry/instrumentation-express': {
+            ignoreLayers: ['/health', failing]
+          },
+          '@opentelemetry/instrumentation-aws-lambda': { eventContextExtractor: failing }
+        } as never
+      }
+    })
+    const http = config[HTTP] as Record<string, () => unknown>
+    const express = config['@opentelemetry/instrumentation-express'] as {
+      ignoreLayers: [string, () => unknown]
+    }
+    const lambda = config['@opentelemetry/instrumentation-aws-lambda'] as {
+      eventContextExtractor: () => Context
+    }
+    const warning = jest.mocked(process.emitWarning)
+    warning.mockClear()
+
+    for (let call = 0; call < 2; call += 1) {
+      expect(http['ignoreOutgoingRequestHook']?.()).toBeUndefined()
+      expect(http['requestHook']?.()).toBeUndefined()
+    }
+    expect(express.ignoreLayers[0]).toBe('/health')
+    expect(express.ignoreLayers[1]()).toBeUndefined()
+    expect(trace.getSpan(lambda.eventContextExtractor())).toBeUndefined()
+
+    // Once for each hook that failed, however often it is called.
+    expect(
+      warning.mock.calls.map(([, options]) => (options as { code?: string }).code).sort()
+    ).toEqual([
+      'BYMAX_TELEMETRY_HOOK_ASYNC',
+      'BYMAX_TELEMETRY_HOOK_THREW',
+      'BYMAX_TELEMETRY_HOOK_THREW',
+      'BYMAX_TELEMETRY_HOOK_THREW'
+    ])
   })
 
   it('refuses to start, and exports nothing, while a name is planted on the root prototype', async () => {
@@ -361,7 +412,8 @@ describe('the configuration handed to the real auto-instrumentations', () => {
       unsafe: { disableRedisArgumentRedaction: true },
       instrumentations: { overrides: { [IOREDIS]: { dbStatementSerializer: custom } } }
     })
-    expect(withOverride[IOREDIS]).toEqual({ dbStatementSerializer: custom })
+    const held = withOverride[IOREDIS] as { dbStatementSerializer: () => string }
+    expect(held.dbStatementSerializer()).toBe('custom')
     await shutdownTelemetry()
     trace.disable()
     context.disable()

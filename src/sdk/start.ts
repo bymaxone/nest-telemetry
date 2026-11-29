@@ -14,6 +14,7 @@ import type * as SdkTrace from '@opentelemetry/sdk-trace'
 import {
   buildInstrumentationConfig,
   buildResourceAttributes,
+  forwardsLogRecords,
   settleInstrumentations,
   settleService,
   settleUnsafe,
@@ -421,7 +422,7 @@ function boot(options: TelemetryOptions, env: TelemetryEnvironment): Promise<Tel
     warnAboutRedactExceptionText(options.redactExceptionText, env)
     warnAboutSamplerName(readSamplerNearMiss())
     warnAboutSamplerRatio(readRatioSampler())
-    warnAboutMissingWinstonTransport(instrumentations.sendLogs ?? planSignals(env).sendLogs)
+    warnAboutMissingWinstonTransport(forwardsLogRecords(instrumentations.sendLogs, env))
     // Read before the SDK starts: an option that throws when read must not leave a started SDK that no
     // handle can stop.
     const shutdownTimeoutMs = options.shutdownTimeoutMs

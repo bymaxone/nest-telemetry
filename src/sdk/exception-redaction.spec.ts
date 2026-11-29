@@ -375,7 +375,7 @@ describe('createExceptionTextRedactor', () => {
       'exception.stacktrace': `SyntaxError: [redacted] is not valid JSON\n${FRAMES}`
     })
     expect(span.events[1]?.attributes).toEqual({ 'exception.message': 'timeout' })
-    expect(span.events[2]?.attributes).toEqual({ 'exception.message': 7 })
+    expect(span.events[2]?.attributes).toEqual({ 'exception.message': '[redacted]' })
   })
 
   it('replaces every message, whatever its kind, and keeps the type', () => {
@@ -403,7 +403,7 @@ describe('createExceptionTextRedactor', () => {
     expect(span.events[2]?.attributes).toEqual({ other: 'kept' })
   })
 
-  it('scrubs each string of an array value and leaves the other elements', () => {
+  it('scrubs each string of an array value, and replaces an element that is not text', () => {
     // Scenario: an event added by hand may carry arrays where the SDK writes strings.
     const span = fakeSpan(undefined, {
       'exception.message': [QUOTED, 'timeout', null],
@@ -414,7 +414,7 @@ describe('createExceptionTextRedactor', () => {
 
     expect(span.events[0]?.attributes).toEqual({
       'exception.message': ['[redacted] is not valid JSON', 'timeout', null],
-      'exception.stacktrace': [`SyntaxError: [redacted] is not valid JSON\n${FRAMES}`, 7]
+      'exception.stacktrace': [`SyntaxError: [redacted] is not valid JSON\n${FRAMES}`, '[redacted]']
     })
   })
 
@@ -436,13 +436,32 @@ describe('createExceptionTextRedactor', () => {
     }
   )
 
-  it('leaves a value that is neither a string nor an array when only parse errors are redacted', () => {
-    // Scenario: a number quotes no input.
-    const span = fakeSpan(undefined, { 'exception.stacktrace': 7 })
+  it.each(['exception.message', 'exception.stacktrace'])(
+    'replaces an %s that is neither a string nor a list when only parse errors are redacted',
+    (name) => {
+      // Scenario: only a write onto the span object leaves such a value, and it cannot be read for
+      // the input it holds.
+      for (const value of [7, true, { password: 'hunter2' }]) {
+        const span = fakeSpan(undefined, { [name]: value as unknown as number })
+
+        end(span, false)
+
+        expect(span.events[0]?.attributes).toEqual({ [name]: '[redacted]' })
+      }
+    }
+  )
+
+  it('replaces a member of a list that is not text, and keeps the holes', () => {
+    // Scenario: a list can hold, written onto the span object, what no string check reads.
+    const span = fakeSpan(undefined, {
+      'exception.message': ['timeout', 7, { password: 'hunter2' }, ['hunter2'], null, undefined]
+    } as unknown as Attributes)
 
     end(span, false)
 
-    expect(span.events[0]?.attributes).toEqual({ 'exception.stacktrace': 7 })
+    expect(span.events[0]?.attributes).toEqual({
+      'exception.message': ['timeout', '[redacted]', '[redacted]', '[redacted]', null, undefined]
+    })
   })
 
   it('replaces the status message and removes every event when the redaction fails', () => {
