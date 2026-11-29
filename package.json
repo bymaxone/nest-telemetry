@@ -93,7 +93,7 @@
     "check:socket-gate": "node scripts/check-socket-gate.mjs",
     "check:spec-headers": "node scripts/check-spec-headers.mjs",
     "check:trufflehog-version": "node scripts/check-trufflehog-version.mjs",
-    "lint": "eslint --max-warnings 0 src scripts test '*.config.ts' '*.config.mjs' '*.config.cjs' && pnpm check:socket-gate && pnpm check:spec-headers && pnpm check:trufflehog-version && pnpm check:abort-on-error && node --test scripts/check-spec-headers.test.mjs scripts/check-api-surface.test.mjs scripts/check-dist-fresh.test.mjs scripts/check-size-wiring.test.mjs scripts/check-release-egress.test.mjs scripts/check-ci-gate.test.mjs scripts/check-mutation-directives.test.mjs scripts/check-trufflehog-version.test.mjs scripts/check-abort-on-error.test.mjs",
+    "lint": "eslint --max-warnings 0 src scripts test '*.config.ts' '*.config.mjs' '*.config.cjs' && pnpm check:socket-gate && pnpm check:spec-headers && pnpm check:trufflehog-version && pnpm check:abort-on-error && node --test scripts/check-spec-headers.test.mjs scripts/check-api-surface.test.mjs scripts/check-dist-fresh.test.mjs scripts/check-size-wiring.test.mjs scripts/check-release-egress.test.mjs scripts/check-ci-gate.test.mjs scripts/check-mutation-directives.test.mjs scripts/check-trufflehog-version.test.mjs scripts/check-abort-on-error.test.mjs && node --test scripts/git-env-isolation.test.mjs",
     "format:check": "prettier --check .",
     "lint:fix": "eslint src scripts test '*.config.ts' '*.config.mjs' '*.config.cjs' --fix",
     "mutation": "stryker run",
