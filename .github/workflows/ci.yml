@@ -183,10 +183,10 @@ jobs:
   # precisely when it is broken.
   # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions
   #
-  # For the same reason each unconditional job must have succeeded. Only
-  # `security`, conditional on the event and the repository visibility, and
-  # `full-mutation`, which runs only when the per-push mutation has no baseline,
-  # may skip.
+  # For the same reason each unconditional job must have succeeded. `security`,
+  # conditional on the event and the repository visibility, may skip.
+  # `full-mutation` is held to what `ci` asked for: `success` when a full run is
+  # due and `skipped` otherwise.
   ci-pass:
     name: CI passed
     if: always()
@@ -216,8 +216,9 @@ jobs:
           SECURITY_RESULT: ${{ needs.security.result }}
           SECRET_SCAN_RESULT: ${{ needs.secret-scan.result }}
           FULL_MUTATION_RESULT: ${{ needs.full-mutation.result }}
+          FULL_MUTATION_EXPECTED: ${{ needs.ci.outputs.mutation-full-needed == 'true' && 'success' || 'skipped' }}
         run: |
           [[ "$CI_RESULT" == success && "$VERIFY_RESULT" == success ]] || exit 1
           [[ "$SECRET_SCAN_RESULT" == success ]] || exit 1
           [[ "$SECURITY_RESULT" == success || "$SECURITY_RESULT" == skipped ]] || exit 1
-          [[ "$FULL_MUTATION_RESULT" == success || "$FULL_MUTATION_RESULT" == skipped ]] || exit 1
+          [[ "$FULL_MUTATION_RESULT" == "$FULL_MUTATION_EXPECTED" ]] || exit 1
