@@ -13,7 +13,16 @@ import {
   resolvedPromise,
   unconsumable
 } from './native-promise'
-import { create, defineProperty, freeze, NativePromise } from './primordials'
+import {
+  create,
+  defineProperty,
+  freeze,
+  isFiniteNumber,
+  NativePromise,
+  reflectDelete,
+  reflectGet,
+  reflectSet
+} from './primordials'
 import type { TelemetryHandle } from './types'
 import { reportWarning } from './warning-sink'
 
@@ -62,13 +71,13 @@ export function currentHandle(): RunningHandle | undefined {
  * @returns `true` once a started SDK has finished shutting down, whether or not its flush failed.
  */
 export function hasStopped(): boolean {
-  return Reflect.get(globalThis, STOPPED_KEY) === true
+  return reflectGet(globalThis, STOPPED_KEY) === true
 }
 
 /** Clears the registered handle and the mark that an SDK was shut down, for a test harness. */
 export function clearHandle(): void {
   delete store[HANDLE_KEY]
-  Reflect.deleteProperty(globalThis, STOPPED_KEY)
+  reflectDelete(globalThis, STOPPED_KEY)
 }
 
 /**
@@ -106,7 +115,7 @@ const MAX_SHUTDOWN_TIMEOUT_MS = 120_000
 /** Reads the deadline, falling back to the default for anything that is not a usable duration. */
 function shutdownDeadline(requested: number | undefined): number {
   return requested !== undefined &&
-    Number.isFinite(requested) &&
+    isFiniteNumber(requested) &&
     requested > 0 &&
     requested <= MAX_SHUTDOWN_TIMEOUT_MS
     ? requested
@@ -207,9 +216,9 @@ export function createHandle(
     }
     flush ??= beginFlush(stopSdk, shutdownTimeoutMs, () => {
       finished = true
-      Reflect.set(globalThis, STOPPED_KEY, true)
+      reflectSet(globalThis, STOPPED_KEY, true)
       if (currentHandle() === handle) {
-        Reflect.deleteProperty(globalThis, HANDLE_KEY)
+        reflectDelete(globalThis, HANDLE_KEY)
       }
     })
     return flush

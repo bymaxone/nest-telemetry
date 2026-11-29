@@ -67,6 +67,8 @@ These are not vulnerabilities in `@bymax-one/nest-telemetry` itself:
 
 Code that runs in the same process as this library is trusted, as it is in Node itself. The guards against a polluted `Object.prototype`, a replaced built-in or a forged promise are best-effort hardening that catches accidents and common mistakes. They are not a security boundary, and a report that needs code already running in the process to defeat them is out of scope.
 
+The comparison sees the built-ins as they are when it runs. After the library has loaded, its own code calls only the built-ins it read at load, never a global binding such as `Object` or `Set` looked up again, so a binding changed after the check does not reach it. The members of `Promise` are not compared, apart from `Promise[Symbol.species]` and the `constructor` of `Promise.prototype`, because tracing agents wrap `Promise` by design. The library's own statics of `Promise` are called only where they decide nothing about what is exported or redacted.
+
 ## Security best practices for consumers
 
 Pin the package to an exact version in production, verify the publish provenance (`npm audit signatures`), and subscribe to the repository's security advisories so you receive notifications when a CVE is published.

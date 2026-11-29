@@ -10,6 +10,20 @@ import type { RatioSampler, TelemetryEnvironment } from './environment'
 import { guardIgnoreHook } from './ignore-hook'
 import { readOwnOrClass, requireBoolean, requireObject, settleOverrides } from './option-kinds'
 import { guardOverrideHooks } from './override-hooks'
+import {
+  assign,
+  create,
+  entries,
+  fromEntries,
+  isArray,
+  keys,
+  NativeSet,
+  notANumber,
+  setPrototypeOf,
+  stringify,
+  toNumber,
+  values
+} from './primordials'
 import { buildRedactedQueryParams, serializeRedisCommandName } from './redaction'
 import type { InstrumentationOptions, TelemetryOptions, UnsafeOptions } from './types'
 import { reportWarning } from './warning-sink'
@@ -251,7 +265,7 @@ function answerEveryName(map: Record<string, Record<string, unknown>>): Instrume
   return new Proxy(map, {
     get: (target, name): Record<string, unknown> | undefined =>
       typeof name === 'string' && name.startsWith(INSTRUMENTATION_PREFIX)
-        ? (target[name] ?? Object.create(null))
+        ? (target[name] ?? create(null))
         : undefined
   }) as InstrumentationConfigMap
 }
@@ -268,15 +282,11 @@ function mergeEntries(
   library: Record<string, Record<string, unknown>>,
   overrides: Record<string, Record<string, unknown>>
 ): Record<string, Record<string, unknown>> {
-  const merged = Object.create(null) as Record<string, Record<string, unknown>>
-  const names = [
-    ...Object.keys(library),
-    ...Object.keys(overrides),
-    ...Object.keys(READ_WHEN_BUILT)
-  ]
-  for (const name of new Set(names)) {
-    const shadows = Object.fromEntries((READ_WHEN_BUILT[name] ?? []).map((key) => [key, undefined]))
-    merged[name] = Object.assign(Object.create(null), shadows, library[name], overrides[name])
+  const merged = create(null) as Record<string, Record<string, unknown>>
+  const names = [...keys(library), ...keys(overrides), ...keys(READ_WHEN_BUILT)]
+  for (const name of new NativeSet(names)) {
+    const shadows = fromEntries((READ_WHEN_BUILT[name] ?? []).map((key) => [key, undefined]))
+    merged[name] = assign(create(null), shadows, library[name], overrides[name])
   }
   return merged
 }
@@ -300,14 +310,14 @@ export function buildInstrumentationConfig(
   const instrumentations = settleInstrumentations(options.instrumentations)
   // Records with no prototype: a name that a polluted root prototype holds is not an instrumentation of
   // the host, and the lookups below must not find it.
-  const overrides = Object.create(null) as Record<string, Record<string, unknown>>
-  for (const [name, config] of Object.entries(instrumentations.overrides ?? {})) {
+  const overrides = create(null) as Record<string, Record<string, unknown>>
+  for (const [name, config] of entries(instrumentations.overrides ?? {})) {
     // `settleInstrumentations` copied the entry and dropped the settings that are absent.
     overrides[name] = guardOverrideHooks(config as Record<string, unknown>)
   }
   const redactRedis = options.unsafe?.disableRedisArgumentRedaction !== true
   const disableLogSending = !(instrumentations.sendLogs ?? signals.sendLogs)
-  const library = Object.assign(Object.create(null), {
+  const library = assign(create(null), {
     [FS_INSTRUMENTATION]: { enabled: instrumentations.fs === true },
     [HTTP_INSTRUMENTATION]: {},
     [PINO_INSTRUMENTATION]: { disableLogSending },
@@ -316,9 +326,9 @@ export function buildInstrumentationConfig(
   }) as Record<string, Record<string, unknown>>
   const merged = mergeEntries(library, overrides)
   const hostParams = merged[HTTP_INSTRUMENTATION]?.['redactedQueryParams']
-  merged[HTTP_INSTRUMENTATION] = Object.assign(Object.create(null), merged[HTTP_INSTRUMENTATION], {
+  merged[HTTP_INSTRUMENTATION] = assign(create(null), merged[HTTP_INSTRUMENTATION], {
     redactedQueryParams: buildRedactedQueryParams([
-      ...(Array.isArray(hostParams) ? (hostParams as string[]) : []),
+      ...(isArray(hostParams) ? (hostParams as string[]) : []),
       ...(options.extraRedactedQueryParams ?? [])
     ])
   }) as Record<string, unknown>
@@ -329,7 +339,7 @@ export function buildInstrumentationConfig(
   }
   if (redactRedis) {
     for (const name of [IOREDIS_INSTRUMENTATION, REDIS_INSTRUMENTATION]) {
-      merged[name] = Object.assign(Object.create(null), merged[name], {
+      merged[name] = assign(create(null), merged[name], {
         dbStatementSerializer: serializeRedisCommandName
       }) as Record<string, unknown>
     }
@@ -345,7 +355,7 @@ export function buildInstrumentationConfig(
  * @returns The same instrumentation.
  */
 export function severFromRootPrototype<T extends { getConfig(): object }>(instrumentation: T): T {
-  Object.setPrototypeOf(instrumentation.getConfig(), null)
+  setPrototypeOf(instrumentation.getConfig(), null)
   return instrumentation
 }
 
@@ -422,8 +432,8 @@ const UNSAFE_IN_LOG = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
  * @returns The quoted, escaped, shortened text.
  */
 function quoteOperatorValue(value: string): string {
-  return JSON.stringify(value.slice(0, SHOWN_VALUE_LENGTH)).replace(UNSAFE_IN_LOG, (char) => {
-    const hex = Number(char.codePointAt(0)).toString(16)
+  return stringify(value.slice(0, SHOWN_VALUE_LENGTH)).replace(UNSAFE_IN_LOG, (char) => {
+    const hex = toNumber(char.codePointAt(0)).toString(16)
     return hex.length > 4 ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`
   })
 }
@@ -441,7 +451,7 @@ function quoteOperatorValue(value: string): string {
 export function warnAboutSamplerRatio(sampler: RatioSampler | undefined): void {
   if (sampler === undefined) return
   // `Number` reads a blank string as 0, which is a usable ratio; the SDK reads it as no argument.
-  const ratio = sampler.arg?.trim() === '' ? Number.NaN : Number(sampler.arg)
+  const ratio = sampler.arg?.trim() === '' ? notANumber : toNumber(sampler.arg)
   if (ratio >= 0 && ratio <= 1) return
   const given =
     sampler.arg === undefined
@@ -515,7 +525,7 @@ export function warnAboutOversizedTimers(env: TelemetryEnvironment): void {
  */
 export function warnAboutIgnoredOptions(options: TelemetryOptions): void {
   const stop = options.enabled === false
-  if (stop || Object.values(readEachOption(options)).some(isPresent)) {
+  if (stop || values(readEachOption(options)).some(isPresent)) {
     emitWarning(
       stop
         ? 'startTelemetry({ enabled: false }) was called while telemetry is already running. It does not stop the running SDK: call shutdownTelemetry() for that.'

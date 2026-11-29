@@ -1,6 +1,7 @@
 /**
- * @fileoverview The built-ins that the pollution guard and the export wrap call, read once when this module
- * loads, so a built-in that something replaces afterwards cannot blind the check that refuses to export.
+ * @fileoverview The built-ins that the library calls after it loaded, read once when this module loads, so a
+ * built-in or a global binding that something replaces afterwards cannot blind the check that refuses to export,
+ * nor stand in for the real one once the check has passed.
  * @layer sdk
  *
  * Whatever code runs in the process after the library loaded can assign over `Object.getOwnPropertyDescriptors`,
@@ -140,6 +141,33 @@ export const regExpExec = RegExp.prototype.exec
 
 /** `Number`, which turns a value into a number. */
 export const toNumber = Number
+
+/** `Object.assign`. */
+export const assign = Object.assign
+
+/** `Object.fromEntries`. */
+export const fromEntries = Object.fromEntries
+
+/** `Object.values`. */
+export const values = Object.values
+
+/** `Object.setPrototypeOf`. */
+export const setPrototypeOf = Object.setPrototypeOf
+
+/** `Number.isFinite`. */
+export const isFiniteNumber = Number.isFinite
+
+/** `Number.NaN`. */
+export const notANumber = Number.NaN
+
+/** `JSON.stringify`. */
+export const stringify = JSON.stringify
+
+/** `Set`, the constructor. */
+export const NativeSet = Set
+
+/** `RegExp`, the constructor. */
+export const NativeRegExp = RegExp
 
 /** `performance.now`, called through {@link apply} on {@link clockOwner}. */
 export const clockNow = performance.now

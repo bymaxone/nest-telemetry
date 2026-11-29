@@ -10,6 +10,7 @@ import type { AttributeValue, Attributes } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
+import { NativeSet } from './primordials'
 
 /** Marker a redacted query string is replaced with: it shows a query was present, not what it held. */
 export const REDACTED_QUERY_VALUE = '[redacted]'
@@ -72,7 +73,7 @@ export interface MutableSpanAttributes {
  * @returns The defaults followed by the names in `extra` they do not already contain.
  */
 export function buildRedactedQueryParams(extra: readonly string[]): string[] {
-  return [...new Set([...DEFAULT_REDACTED_QUERY_PARAMS, ...extra])]
+  return [...new NativeSet([...DEFAULT_REDACTED_QUERY_PARAMS, ...extra])]
 }
 
 /**

@@ -80,6 +80,15 @@ const ITERATING_CALLS = ['static|Object.fromEntries']
 /** The constructors that read a list with an iterator when given one. */
 const COLLECTIONS = ['Set', 'Map', 'WeakSet', 'WeakMap']
 
+/**
+ * The captures of primordials that still iterate, by the name the sources call them and the built-in they hold:
+ * a call of one reads its list with the iterator of that list, as the built-in it captured does.
+ */
+const CAPTURED_ITERATORS: Record<string, string> = {
+  fromEntries: 'static|Object.fromEntries',
+  NativeSet: 'Set'
+}
+
 /** Every non-spec TypeScript file under a directory, as paths relative to the source root. */
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -107,6 +116,10 @@ function callsOf(path: string): Map<string, number> {
       else if (METHOD_NAMES.has(name)) key = `method|.${name}`
       if (key !== undefined) found.set(key, (found.get(key) ?? 0) + 1)
     }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const key = CAPTURED_ITERATORS[node.expression.text]
+      if (key?.startsWith('static|') === true) found.set(key, (found.get(key) ?? 0) + 1)
+    }
     let site: string | undefined
     if (ts.isForOfStatement(node)) site = 'for-of'
     else if (ts.isSpreadElement(node)) site = 'spread'
@@ -115,10 +128,10 @@ function callsOf(path: string): Map<string, number> {
     else if (
       ts.isNewExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      COLLECTIONS.includes(node.expression.text) &&
+      COLLECTIONS.includes(CAPTURED_ITERATORS[node.expression.text] ?? node.expression.text) &&
       (node.arguments?.length ?? 0) > 0
     )
-      site = `new-${node.expression.text}`
+      site = `new-${CAPTURED_ITERATORS[node.expression.text] ?? node.expression.text}`
     if (site !== undefined) {
       const key = `iterate|${site}`
       found.set(key, (found.get(key) ?? 0) + 1)
@@ -152,6 +165,31 @@ function inTable(kind: string, name: string): boolean {
     )
   }
   return GUARDED_BUILTINS.some(([, names]) => names.includes(name.slice(1)))
+}
+
+/**
+ * The members primordials reads when the library loads, `export const name = Owner.member`, that some other source
+ * imports from it, as the owner and the member.
+ */
+function usedCaptures(): (readonly [string, string])[] {
+  const imported = new Set<string>()
+  for (const path of sourceFiles(ROOT)) {
+    const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+    for (const statement of file.statements)
+      if (
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text.endsWith('/primordials') &&
+        statement.importClause?.namedBindings !== undefined &&
+        ts.isNamedImports(statement.importClause.namedBindings)
+      )
+        for (const element of statement.importClause.namedBindings.elements)
+          imported.add((element.propertyName ?? element.name).text)
+  }
+  const primordials = readFileSync(join(ROOT, 'sdk', 'primordials.ts'), 'utf8')
+  return [...primordials.matchAll(/^export const (\w+) = (\w+)\.(\w+)$/gm)]
+    .filter((match) => imported.has(match[1] as string))
+    .map((match) => [match[2] as string, match[3] as string] as const)
 }
 
 /** Whether the table holds a member: the object, by its expression, and the name. */
@@ -230,6 +268,9 @@ describe('the direct calls of a built-in in the sources', () => {
         for (const [expression, names] of GUARDED_BUILTINS)
           if (names.includes(name.slice(1))) reached.add(`${expression}|${name.slice(1)}`)
     }
+    // A member that primordials reads when the library loads, and that a source calls through that capture, is
+    // reached too: the table still holds it, so a replacement made before the load is seen by the check.
+    for (const [owner, member] of usedCaptures()) reached.add(`${owner}|${member}`)
     // The species of `Promise` is read by the engine on every call of the captured `then`, with no call in the source.
     if (readFileSync(join(ROOT, 'sdk', 'native-promise.ts'), 'utf8').includes('apply(promiseThen'))
       reached.add(`Promise|${String(Symbol.species)}`)
