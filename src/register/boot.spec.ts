@@ -44,6 +44,27 @@ function dependencies(started: TelemetryHandle): {
   return { deps: { registerHook, start }, registerHook, start }
 }
 
+/** How a promise settled within a bound of real time, or that it had not settled by then. */
+type Outcome = { fulfilled: unknown } | { rejected: unknown } | { pendingAfterMs: number }
+
+/**
+ * Settles with how `promise` settled, or with how long it waited when it had not settled by then,
+ * so a boot that never settles fails an assertion quickly instead of the test timeout.
+ */
+function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
+  return new Promise<Outcome>((resolve) => {
+    const timer = setTimeout(() => resolve({ pendingAfterMs: ms }), ms)
+    const done = (outcome: Outcome): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    promise.then(
+      (value: unknown) => done({ fulfilled: value }),
+      (reason: unknown) => done({ rejected: reason })
+    )
+  })
+}
+
 describe('ESM_HOOK_SPECIFIER', () => {
   it('names the loader hook of the OpenTelemetry instrumentation package', () => {
     // Scenario: this exact specifier is what lets native ES modules be instrumented, so it is
@@ -88,7 +109,7 @@ describe('bootFromEnvironment', () => {
     // the application imports anything, so it comes first.
     const order: string[] = []
     const started = handle(true)
-    const result = await bootFromEnvironment(PARENT, {
+    const booting = bootFromEnvironment(PARENT, {
       env: {},
       registerHook: () => {
         order.push('hook')
@@ -99,7 +120,7 @@ describe('bootFromEnvironment', () => {
       }
     })
     expect(order).toEqual(['hook', 'start'])
-    expect(result).toBe(started)
+    expect(await settledWithin(booting)).toStrictEqual({ fulfilled: started })
   })
 
   it('resolves the hook from the preload file', async () => {

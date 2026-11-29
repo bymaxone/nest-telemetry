@@ -177,7 +177,59 @@ async function loadGuard(): Promise<GuardModule> {
   return loaded as GuardModule
 }
 
-/** One row per guarded member: the expression of its object, and its name. */
+/**
+ * One row per guarded member: the row, the expression of its object, and its name. It is written out here, not read
+ * from the table, so the cases exist before the guard loads; a test below holds it equal to the table.
+ */
+const MEMBERS: (readonly [number, string, string | symbol])[] = [
+  [0, 'Array.prototype', 'filter'],
+  [0, 'Array.prototype', 'find'],
+  [0, 'Array.prototype', 'flatMap'],
+  [0, 'Array.prototype', 'includes'],
+  [0, 'Array.prototype', 'indexOf'],
+  [0, 'Array.prototype', 'map'],
+  [0, 'Array.prototype', 'push'],
+  [0, 'Array.prototype', 'slice'],
+  [0, 'Array.prototype', 'some'],
+  [0, 'Array.prototype', Symbol.iterator],
+  [1, 'String.prototype', 'codePointAt'],
+  [1, 'String.prototype', 'includes'],
+  [1, 'String.prototype', 'indexOf'],
+  [1, 'String.prototype', 'padStart'],
+  [1, 'String.prototype', 'replace'],
+  [1, 'String.prototype', 'slice'],
+  [1, 'String.prototype', 'split'],
+  [1, 'String.prototype', 'startsWith'],
+  [1, 'String.prototype', 'toLowerCase'],
+  [1, 'String.prototype', 'toString'],
+  [1, 'String.prototype', 'trim'],
+  [2, 'Map.prototype', 'get'],
+  [2, 'Map.prototype', 'has'],
+  [3, 'Set.prototype', 'add'],
+  [3, 'Set.prototype', 'has'],
+  [3, 'Set.prototype', Symbol.iterator],
+  [4, 'RegExp.prototype', 'test'],
+  [5, 'Number.prototype', 'toString'],
+  [6, 'Array', 'isArray'],
+  [7, 'JSON', 'stringify'],
+  [8, 'Number', 'isFinite'],
+  [9, 'Object', 'assign'],
+  [9, 'Object', 'create'],
+  [9, 'Object', 'entries'],
+  [9, 'Object', 'fromEntries'],
+  [9, 'Object', 'keys'],
+  [9, 'Object', 'setPrototypeOf'],
+  [9, 'Object', 'values'],
+  [10, 'Reflect', 'deleteProperty'],
+  [10, 'Reflect', 'get'],
+  [10, 'Reflect', 'set'],
+  [11, 'Symbol', 'for'],
+  [12, 'Promise', Symbol.species],
+  [13, 'Object.getPrototypeOf([][Symbol.iterator]())', 'next'],
+  [14, 'Object.getPrototypeOf(new Set()[Symbol.iterator]())', 'next']
+]
+
+/** The same rows, computed from the table of the guard that beforeAll loaded. */
 function members(): (readonly [number, string, string | symbol])[] {
   return GUARDED_BUILTINS.flatMap(([expression, names], at) =>
     names.map((name): readonly [number, string, string | symbol] => [at, expression, name])
@@ -220,14 +272,18 @@ describe('the built-ins that the SDK calls on a decision path', () => {
     expect(pollutedNames()).toBe(0)
   })
 
-  it('counts each row of the table once its member is replaced by another function', () => {
-    // Scenario: code that ran after the library loaded assigned its own function over a member the SDK calls;
-    // the realm is no longer one telemetry can trust, so the count is not zero, and it is zero again once the
-    // member is put back. The table is read once the module loaded, so a member that fails is named here.
-    const rows = members()
-    const missed: string[] = []
-    expect(rows.length).toBeGreaterThan(0)
-    for (const [row, expression, name] of rows) {
+  it('lists in the static rows exactly the members of the table', () => {
+    // Scenario: the per-row cases below are written out so they exist before the guard loads; a member added to,
+    // removed from or moved in the table makes the two lists differ, and this case fails instead of a row going
+    // untested.
+    expect(MEMBERS).toEqual(members())
+  })
+
+  it.each(MEMBERS)(
+    'counts row %s %s.%s once it is replaced by another function',
+    (row, _expression, name) => {
+      // Scenario: code that ran after the library loaded assigned its own function over a member the SDK calls;
+      // the realm is no longer one telemetry can trust, so the count is not zero.
       let counted = 0
       replacing(
         row,
@@ -237,11 +293,10 @@ describe('the built-ins that the SDK calls on a decision path', () => {
           counted = pollutedNames()
         }
       )
-      const after = pollutedNames()
-      if (counted <= 0 || after !== 0) missed.push(`row ${row} ${expression}.${String(name)}`)
+      expect(counted).toBeGreaterThan(0)
+      expect(pollutedNames()).toBe(0)
     }
-    expect(missed).toEqual([])
-  })
+  )
 
   it('counts a member that was deleted', () => {
     // Scenario: a deleted member is a change as much as a replaced one, and is put back after.
