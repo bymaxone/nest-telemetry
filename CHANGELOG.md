@@ -16,8 +16,8 @@ heading here.
 
 ### Fixed
 
-- A function set through `instrumentations.overrides` that returns a rejecting promise no longer ends the process with an unhandled rejection, and an asynchronous `ignoreIncomingRequestHook` there no longer leaves every request untraced. Every such function, and every function in a list of matchers, is wrapped: a throw or a promise is answered with `undefined` (a context with no span for `eventContextExtractor`) and reported once with `BYMAX_TELEMETRY_HOOK_THREW` or `BYMAX_TELEMETRY_HOOK_ASYNC`.
-- An `exception.message` or `exception.stacktrace` that is neither a string nor a list, and a member of such a list that is neither a string nor empty, is now `[redacted]` by default instead of exported as recorded.
+- A function set through `instrumentations.overrides` that returns a rejecting promise no longer ends the process with an unhandled rejection, and an asynchronous `ignoreIncomingRequestHook` there no longer leaves every request untraced. Every setting that is a function, and every function in a list of matchers, is wrapped: a throw or a promise is answered with `undefined` (a context with no span for `eventContextExtractor`) and reported once with `BYMAX_TELEMETRY_HOOK_THREW` or `BYMAX_TELEMETRY_HOOK_ASYNC`.
+- An `exception.message` or `exception.stacktrace` that is neither a string, a list nor empty, and a member of such a list that is neither a string nor empty, is now `[redacted]` by default instead of exported as recorded.
 - `BYMAX_TELEMETRY_WINSTON_TRANSPORT_MISSING` is no longer emitted while `OTEL_LOGS_EXPORTER` names `none`.
 
 ## [1.0.16] - 2026-11-27
