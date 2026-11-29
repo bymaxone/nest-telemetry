@@ -38,7 +38,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // that raises it says why. A budget is re-derived from the built artifact, never
 // nudged, and never met by shortening the text of a warning.
 //
-// Measured sizes the budgets stand on (brotli bytes, Node 24):
+// Current measured sizes (brotli bytes, Node 24):
 //   sdk 14,564          register 14,703       nest 2,862       observability 909
 //   sdk CJS 14,606      register CJS 171      nest CJS 2,876   observability CJS 927
 const BUDGETS = [
