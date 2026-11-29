@@ -194,6 +194,8 @@ describe('createHandle', () => {
 
 describe('createHandle shutdown deadline', () => {
   const CODE = 'BYMAX_TELEMETRY_SHUTDOWN_TIMEOUT'
+  // A case that expects the deadline to have passed asserts that shutdown settled before it awaits
+  // it, so a wrong deadline fails on that assertion and not on the test timeout.
 
   beforeEach(() => {
     jest.useFakeTimers()
@@ -213,8 +215,8 @@ describe('createHandle shutdown deadline', () => {
     await jest.advanceTimersByTimeAsync(4999)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
-    await done
     expect(settled).toHaveBeenCalledTimes(1)
+    await done
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
       expect.stringContaining('did not finish within 5000 ms'),
@@ -234,8 +236,10 @@ describe('createHandle shutdown deadline', () => {
     registerWarningSink(sink)
     try {
       const { stop } = deferredStop()
-      const done = createHandle(stop, 250).shutdown()
+      const settled = jest.fn()
+      const done = createHandle(stop, 250).shutdown().then(settled)
       await jest.advanceTimersByTimeAsync(250)
+      expect(settled).toHaveBeenCalledTimes(1)
       await done
       expect(sink).toHaveBeenCalledTimes(1)
       expect(sink).toHaveBeenCalledWith(
@@ -256,8 +260,8 @@ describe('createHandle shutdown deadline', () => {
     await jest.advanceTimersByTimeAsync(249)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
-    await done
     expect(settled).toHaveBeenCalledTimes(1)
+    await done
   })
 
   it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 120001, 3_600_000, null as never])(
@@ -272,8 +276,8 @@ describe('createHandle shutdown deadline', () => {
       await jest.advanceTimersByTimeAsync(4999)
       expect(settled).not.toHaveBeenCalled()
       await jest.advanceTimersByTimeAsync(1)
-      await done
       expect(settled).toHaveBeenCalledTimes(1)
+      await done
     }
   )
 
@@ -286,8 +290,8 @@ describe('createHandle shutdown deadline', () => {
     await jest.advanceTimersByTimeAsync(119_999)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
-    await done
     expect(settled).toHaveBeenCalledTimes(1)
+    await done
   })
 
   it('warns nothing and clears its timer when the flush finishes in time', async () => {
