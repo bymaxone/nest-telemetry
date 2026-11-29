@@ -1,7 +1,7 @@
 /**
  * @fileoverview Tests the aggregate job of the CI workflow, the single check a merge can require:
  * it runs the job's own shell script against dependency results. A job with no condition of its own
- * must have succeeded; only `security`, which is conditional, may be skipped.
+ * must have succeeded; only the conditional `security` and `full-mutation` may be skipped.
  * @layer scripts
  */
 
@@ -18,6 +18,9 @@ const JOB = WORKFLOW.split('\n  ci-pass:\n')[1] ?? ''
 
 /** The jobs the aggregate waits for. */
 const NEEDS = (/\n {4}needs: \[([^\]]+)\]\n/.exec(JOB)?.[1] ?? '').split(',').map((n) => n.trim())
+
+/** The jobs with a condition of their own, the only ones that may be skipped. */
+const CONDITIONAL = ['security', 'full-mutation']
 
 /** The shell script of the aggregate's last step: the one that decides. */
 function script() {
@@ -53,17 +56,23 @@ describe('CI aggregate', () => {
     assert.deepEqual([...variables().keys()].sort(), [...NEEDS].sort())
   })
 
-  // The ordinary green run, with and without the conditional job.
-  it('passes when every job succeeded, or only security was skipped', () => {
+  // A job left out of `needs` cannot fail the aggregate, so a failed dispatch would stay green.
+  it('waits for the dispatch of the full mutation run', () => {
+    assert.ok(NEEDS.includes('full-mutation'), 'full-mutation is in needs')
+  })
+
+  // The ordinary green run, with and without each conditional job.
+  it('passes when every job succeeded, or only conditional jobs were skipped', () => {
     assert.equal(decide({}), 0)
-    assert.equal(decide({ security: 'skipped' }), 0)
+    for (const job of CONDITIONAL) assert.equal(decide({ [job]: 'skipped' }), 0, job)
+    assert.equal(decide(Object.fromEntries(CONDITIONAL.map((job) => [job, 'skipped']))), 0)
   })
 
   // A skip of an unconditional job means the graph is broken, and a skip reports success.
   it('fails on any other result', () => {
     for (const job of NEEDS) {
       for (const result of ['failure', 'cancelled', 'skipped']) {
-        if (job === 'security' && result === 'skipped') continue
+        if (CONDITIONAL.includes(job) && result === 'skipped') continue
         assert.notEqual(decide({ [job]: result }), 0, `${job} ${result}`)
       }
     }
