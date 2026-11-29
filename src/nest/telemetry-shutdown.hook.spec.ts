@@ -346,8 +346,11 @@ describe('the warning route', () => {
   })
 })
 
+// No case here listens for `unhandledRejection`: a spec's `process` is Jest's copy of it, which
+// Node never emits on. Each case asserts what the handler the rejection gets does, and fails when
+// the handler is gone.
 describe('an asynchronous structured logger that rejects', () => {
-  /** Lets every pending microtask and the unhandled-rejection check of Node run. */
+  /** Lets every pending microtask run. */
   const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
   const EXPORT = {
@@ -355,18 +358,11 @@ describe('an asynchronous structured logger that rejects', () => {
     text: 'Exporting spans failed (otlp-http traces, code ECONNREFUSED), so the batch was dropped.',
     fields: { kind: 'otlp-http traces', code: 'ECONNREFUSED' }
   }
-  const unhandled = jest.fn()
   const rejecting = jest.fn(() => Promise.reject(new Error('logger sink is down')))
   let emitWarning: jest.SpyInstance
 
   beforeEach(() => {
-    unhandled.mockClear()
-    process.on('unhandledRejection', unhandled)
     emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
-  })
-
-  afterEach(() => {
-    process.off('unhandledRejection', unhandled)
   })
 
   it('reports a failed flush through the Nest logger, with no unhandled rejection', async () => {
@@ -382,12 +378,11 @@ describe('an asynchronous structured logger that rejects', () => {
     expect(rejecting).toHaveBeenCalledTimes(1)
     expect(error).toHaveBeenCalledTimes(1)
     expect(error).toHaveBeenCalledWith(flushFailed('UNKNOWN'))
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('still resolves and raises nothing when the Nest logger throws as well', async () => {
     // Scenario: the structured logger rejects and the fallback has nothing left to write through.
-    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {
       throw new Error('nest logger failed')
     })
     registerHandle(createHandle(() => Promise.reject(new Error('collector refused'))))
@@ -395,7 +390,8 @@ describe('an asynchronous structured logger that rejects', () => {
       new TelemetryShutdownHook(moduleRef({ errorStructured: rejecting })).onApplicationShutdown()
     ).resolves.toBeUndefined()
     await settle()
-    expect(unhandled).not.toHaveBeenCalled()
+    // The rejection reached the handler: the fallback it runs was called, and its throw was taken.
+    expect(error).toHaveBeenCalledTimes(1)
   })
 
   it('reports a failed export as a process warning when warnStructured rejects', async () => {
@@ -411,7 +407,6 @@ describe('an asynchronous structured logger that rejects', () => {
       code: 'BYMAX_TELEMETRY_EXPORT_FAILED',
       detail: ''
     })
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('reports a shutdown timeout as a process warning when errorStructured rejects', async () => {
@@ -433,7 +428,6 @@ describe('an asynchronous structured logger that rejects', () => {
       expect.stringContaining('400 ms'),
       expect.objectContaining({ code: 'BYMAX_TELEMETRY_SHUTDOWN_TIMEOUT' })
     )
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('raises nothing when the process warning that replaces a rejected report throws', async () => {
@@ -444,7 +438,8 @@ describe('an asynchronous structured logger that rejects', () => {
     new TelemetryShutdownHook(moduleRef({ warnStructured: rejecting })).onModuleInit()
     reportWarning(EXPORT)
     await settle()
-    expect(unhandled).not.toHaveBeenCalled()
+    // The rejection reached the handler: the process warning it falls back to was tried once.
+    expect(emitWarning).toHaveBeenCalledTimes(1)
   })
 })
 

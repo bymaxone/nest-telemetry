@@ -348,10 +348,10 @@ describe('createHandle shutdown deadline', () => {
 
   it('absorbs the rejection of a flush that fails after the deadline', async () => {
     // Scenario: the background shutdown cannot be cancelled, and when it finally fails nobody is
-    // waiting, so the failure must not surface as an unhandled rejection.
+    // waiting, so the failure must not surface as an unhandled rejection. A listener here would never
+    // fire, since a spec's process is Jest's copy of it: test/e2e/late-flush.e2e-spec.ts counts the
+    // unhandled rejections in a real process.
     jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
     const { stop, fail } = deferredStop()
     const settled = jest.fn()
     const done = createHandle(stop).shutdown().then(settled)
@@ -361,8 +361,6 @@ describe('createHandle shutdown deadline', () => {
     fail(new Error('late'))
     jest.useRealTimers()
     await settle()
-    process.off('unhandledRejection', unhandled)
-    expect(unhandled).not.toHaveBeenCalled()
   })
 })
 

@@ -172,8 +172,6 @@ describe('the settling of a guarded send', () => {
     // Scenario: the transport plants a getter on Promise.prototype.constructor that throws once and removes itself, and
     // answers with a rejecting promise; the promise took an own constructor first, so the getter is not read, the
     // rejection is handled and the attempt fails with the transport's own reason.
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
     const reason = new Error('send failed')
     const original = Object.getOwnPropertyDescriptor(
       Promise.prototype,
@@ -194,13 +192,22 @@ describe('the settling of a guarded send', () => {
       const result = guarded.send('data', 1)
       // Put back before anything of the test reads the slot: the library's own wait is the one under examination.
       Object.defineProperty(Promise.prototype, 'constructor', original)
-      await expect(result).rejects.toBe(reason)
+      // Read once every pending reaction ran, not awaited: a result that never settles, because the
+      // transport's promise got no handler, fails the assertion instead of the test timeout.
+      let outcome: unknown = 'pending'
+      void result.then(
+        () => {
+          outcome = 'fulfilled'
+        },
+        (error: unknown) => {
+          outcome = error
+        }
+      )
       await new Promise((resolve) => setImmediate(resolve))
+      expect(outcome).toBe(reason)
     } finally {
       Object.defineProperty(Promise.prototype, 'constructor', original)
-      process.off('unhandledRejection', unhandled)
     }
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('answers a provider thenable through a promise of its own whose constructor is not read', async () => {
