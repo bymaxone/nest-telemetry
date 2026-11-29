@@ -7,7 +7,12 @@ import { ignorePaths } from './ignore-paths'
 import { TelemetryOptionError, settleStringList } from './option-kinds'
 
 describe('ignorePaths', () => {
-  const probe = ignorePaths([/^\/health\/(live|ready)\/?$/, /^\/metrics\/?$/])
+  // Built in beforeAll, not in the describe body: a throw here then fails the cases instead of
+  // failing the file before any case runs.
+  let probe: ReturnType<typeof ignorePaths>
+  beforeAll(() => {
+    probe = ignorePaths([/^\/health\/(live|ready)\/?$/, /^\/metrics\/?$/])
+  })
 
   it('matches a request whose path is one of the patterns', () => {
     // Scenario: a liveness probe is the traffic that must produce no span.

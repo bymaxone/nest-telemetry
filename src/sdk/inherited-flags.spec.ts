@@ -177,10 +177,30 @@ describe('readOwnOrClass', () => {
   })
 })
 
-/** Every option a call can carry, taken from the reader, so an option added later is covered too. */
-const OPTION_KEYS = Object.keys(readEachOption({}))
+/**
+ * Every option a call can carry. The table is written out rather than read from `readEachOption` at
+ * load time, so a reader that throws fails a case instead of the file; the first case below pins it to
+ * the reader's keys, so an option added later is still covered.
+ */
+const OPTION_KEYS = [
+  'enabled',
+  'serviceName',
+  'serviceVersion',
+  'ignoreIncomingRequest',
+  'instrumentations',
+  'extraRedactedQueryParams',
+  'redactExceptionText',
+  'unsafe',
+  'shutdownTimeoutMs',
+  'env'
+] as const satisfies readonly (keyof TelemetryOptions)[]
 
 describe('an option of the call found only on the root prototype', () => {
+  it('covers every option the reader reads', () => {
+    // Scenario: an option added to the reader without a row here would go untested below.
+    expect(Object.keys(readEachOption({}))).toEqual(OPTION_KEYS)
+  })
+
   it.each(OPTION_KEYS)('is not read for %s', (name) => {
     // Scenario: a polluted realm cannot hand a host that passed nothing a group of unsafe flags, of
     // instrumentation overrides or of environment values, nor any other option of the call.
