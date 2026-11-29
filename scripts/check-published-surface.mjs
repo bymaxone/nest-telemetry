@@ -12,11 +12,10 @@
  * - A `## [x.y.z]` heading deleted while the next one is added, which leaves the release
  *   workflow with no section to publish and stops it.
  *
- * The README snippets are compiled under three constraints:
+ * The README snippets are compiled under four constraints:
  *
- * 1. Syntactic and semantic diagnostics are collected together. The `tsc` command stops
- *    after syntax errors, and a snippet that elides code with `...` has one, so the
- *    project is compiled through the TypeScript API.
+ * 1. Syntactic and semantic diagnostics are collected together, through the TypeScript
+ *    API: the `tsc` command stops after syntax errors. Every diagnostic fails the gate.
  * 2. Every snippet is compiled. One that does not import the package has its public
  *    names imported for it, so a `forRoot({ ... })` shown without its import is still
  *    checked against the real options.
@@ -311,34 +310,6 @@ function scaffoldConsumer() {
   copyFileSync(join(ROOT, 'scripts', 'readme-prelude.d.ts'), join(GATE_DIR, 'prelude.ts'))
 }
 
-/**
- * Where a snippet leaves an argument, an element or a property out with `...`, as
- * the positions of the diagnostics the parser reports for it. The parse tree decides, not
- * the text: regular expressions, template literals, JSX text, comments and strings are
- * already resolved there, so none of them can pass for an elision. An elision is a spread
- * whose expression is missing, and the parser reports the missing expression at the next
- * token, which is where the position is taken. Returns `line:column` keys, both 1-based,
- * in the numbering of the compiled text.
- */
-function elisionPositions(code, ext) {
-  const kind = ext === 'tsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const file = ts.createSourceFile('snippet', code, ts.ScriptTarget.Latest, true, kind)
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, file.languageVariant, code)
-  const positions = new Set()
-  const visit = (node) => {
-    const spread = node.kind === ts.SyntaxKind.SpreadElement || ts.isSpreadAssignment(node)
-    if (spread && node.expression.pos === node.expression.end) {
-      scanner.resetTokenState(node.expression.pos)
-      scanner.scan()
-      const { line, character } = file.getLineAndCharacterOfPosition(scanner.getTokenStart())
-      positions.add(`${String(line + 1)}:${String(character + 1)}`)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return positions
-}
-
 // ---------------------------------------------------------------------------
 // 3. The README's own snippets compile against the built package.
 // ---------------------------------------------------------------------------
@@ -367,18 +338,8 @@ function checkSnippets() {
   }))
 
   scaffoldConsumer()
-  /** file name → its source, so a diagnostic can be traced back to the snippet. */
-  const sources = new Map()
-  /** file name → the positions of its elisions in the text actually compiled, which is
-   * what a diagnostic's line and column index. */
-  const elisions = new Map()
-  subjects.forEach(({ ext, raw, code }, i) => {
-    const name = `snippet-${String(i + 1).padStart(2, '0')}.${ext}`
-    // The abbreviated-type check below reads what the author wrote, not the header
-    // this script added, which names every public type.
-    sources.set(name, raw)
-    elisions.set(name, elisionPositions(code, ext))
-    writeFileSync(join(GATE_DIR, name), code)
+  subjects.forEach(({ ext, code }, i) => {
+    writeFileSync(join(GATE_DIR, `snippet-${String(i + 1).padStart(2, '0')}.${ext}`), code)
   })
   // A relative import resolves to the README snippet whose first line names the file.
   const modules = subjects.map(({ raw }, i) => ({
@@ -389,61 +350,17 @@ function checkSnippets() {
 
   // The names a snippet uses without introducing them are declared, typed, in
   // `readme-prelude.d.ts`, so a call through one of them is checked and an
-  // undeclared name is an error. Held against a snippet are neither the parse error a
-  // `...` elision leaves in an argument, element or property position nor a peer package
-  // the fixture does not install; those are counted and reported, never dropped silently.
-  const PARSE_ELISION = new Set(['TS1108', 'TS1109'])
-  /** The snippet file a diagnostic line points at, with its path split on either
-   * separator because paths may carry backslashes on Windows. */
-  const fileOf = (line) => (/^([^(]+)\(/.exec(line)?.[1] ?? '').split(/[\\/]/).pop() ?? ''
-  /** What the author wrote in the snippet a diagnostic line points at. */
-  const authoredSource = (line) => sources.get(fileOf(line)) ?? ''
-  /** Whether a parse diagnostic is the one the parser reports for an elision. Decided by
-   * the diagnostic's own position, so an ellipsis elsewhere in the snippet, or on the same
-   * line, says nothing about a missing expression somewhere else. */
-  const isParseElision = (line) => {
-    if (!PARSE_ELISION.has((/error (TS\d+)/.exec(line) ?? [])[1])) return false
-    const at = /\((\d+),(\d+)\)/.exec(line)
-    return at !== null && (elisions.get(fileOf(line))?.has(`${at[1]}:${at[2]}`) ?? false)
-  }
-  /** `Property 'x' does not exist on type 'Y'` is an API defect when `Y` comes
-   * from the package, and snippet noise when `Y` is a class the snippet declares
-   * itself and abbreviates — a README example routinely writes `this.repo`
-   * without spelling out the constructor that injects it. Decided by looking for
-   * the declaration in the same snippet rather than by guessing from the code. */
-  const isAbbreviatedLocalType = (line) => {
-    const m = /Property '[^']+' does not exist on type '([^']+)'/.exec(line)
-    if (!m) return false
-    return new RegExp(`\\b(class|interface|type)\\s+${m[1]}\\b`).test(authoredSource(line))
-  }
-  /** An import of some OTHER package the fixture does not install — a documented
-   * optional integration. Reported as uncovered, not as a failure. A relative import
-   * that resolves to no README snippet is not one: it is an example importing a file
-   * the README never shows, which compiles against `any`. */
-  const isForeignModule = (line) => {
-    const specifier = /error TS2307: Cannot find module '([^']+)'/.exec(line)?.[1]
-    return specifier !== undefined && !specifier.startsWith('.') && !specifier.startsWith(PKG.name)
-  }
-
+  // undeclared name is an error. Every diagnostic fails the gate.
   try {
     const lines = compileGate()
     if (process.env['GATE_DEBUG']) console.log(lines.join('\n'))
-    const real = lines.filter(
-      (l) => !isParseElision(l) && !isForeignModule(l) && !isAbbreviatedLocalType(l)
-    )
-    const context = lines.length - real.length
-    if (real.length > 0) {
+    if (lines.length > 0) {
       fail(
         'snippets',
-        `${real.length} README snippet error(s) about the published API:\n${real.map((l) => `      ${l}`).join('\n')}`
+        `${lines.length} README snippet error(s) about the published API:\n${lines.map((l) => `      ${l}`).join('\n')}`
       )
     }
-    console.log(
-      `  snippets: ${subjects.length} README snippets compiled against dist/` +
-        (context > 0
-          ? ` (${context} diagnostic(s) ignored: a peer the fixture does not install, or an elided argument, element or property)`
-          : '')
-    )
+    console.log(`  snippets: ${subjects.length} README snippets compiled against dist/`)
   } finally {
     rmSync(GATE_DIR, { recursive: true, force: true })
   }
