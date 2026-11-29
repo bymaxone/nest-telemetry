@@ -8,6 +8,14 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [Unreleased]
+
+### Fixed
+
+- After its startup check has passed, the library calls the built-ins it read when it loaded, not a global binding, so a global
+  such as `Object` or `Set` that is replaced later no longer stands in for the one the check compared. The bundles
+  that hold the start logic grow by 30 to 34 B compressed, and their size budgets were raised to match.
+
 ## [1.0.17] - 2026-11-29
 
 ### Changed
