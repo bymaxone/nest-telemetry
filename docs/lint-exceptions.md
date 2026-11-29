@@ -46,16 +46,14 @@ files the only string compiled is the `source` of an expression that already exi
 | `diagnostics: false` (`jest.mutants.config.ts`)                                                                                                                      | The [`ts-jest` type check](https://kulshekhar.github.io/ts-jest/docs/getting-started/options/diagnostics) while `scripts/mutate-const-tables.mjs` runs | A removed property that other code reads would fail the type check and count as killed; only a failed assertion may kill a mutant                                                                                          |
 | [Global `ignores`](https://eslint.org/docs/latest/use/configure/ignore) (`eslint.config.mjs`)                                                                        | Installed packages, generated output, and `scripts/**/*.d.ts`                                                                                          | The first two are not sources. No block gives `scripts/` a TypeScript parser; Prettier checks the declaration file and `check:published` compiles it                                                                       |
 | Receipt check (`.husky/pre-push`)                                                                                                                                    | A clone without the local review runtime                                                                                                               | A `pre-push` hook that [exits with a non-zero status](https://git-scm.com/docs/githooks#_pre_push) aborts the push, so requiring the runtime would block every contributor who does not have it                            |
-| Dependabot [`ignore`](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference) of majors (`.github/dependabot.yml`) | `@nestjs/*`, `reflect-metadata`, `rxjs`, `@opentelemetry/*`                                                                                            | They are peer dependencies: a new major changes the range consumers are supported on, which is decided by hand                                                                                                             |
-| The same, for `@types/node`                                                                                                                                          | Its majors                                                                                                                                             | `engines` declares `>=24`; a newer major would let code compile against APIs the oldest supported runtime lacks                                                                                                            |
+| Dependabot [`ignore`](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference) of majors (`.github/dependabot.yml`) | Majors of the peer dependencies it names                                                                                                               | A new major of a peer dependency changes the range consumers are supported on, which is decided by hand                                                                                                                    |
+| The same, for `@types/node`                                                                                                                                          | Its majors                                                                                                                                             | A later major may let code compile against APIs that the oldest runtime in `engines` lacks                                                                                                                                 |
 
-## Two lists that are checks, not exceptions
+## Lists that are checks, not exceptions
 
-Neither list switches a check off. Each spec compares its list with what the sources contain, and
-fails on a site that is missing from the list, on an entry that no longer exists and on an entry
-without its reason.
+These lists switch no check off. Each spec compares its lists with what the sources contain.
 
-- `scripts/builtin-calls.inventory.json`, read by `src/builtin-calls.spec.ts`: every built-in call
-  and how often it occurs. An entry classed `inert` needs a reason.
-- The `EXEMPT` list of `src/decision-awaits.spec.ts`: every wait in the sources. Each needs a reason
-  why it decides nothing.
+- `scripts/builtin-calls.inventory.json`, read by `src/builtin-calls.spec.ts`: the built-in calls and
+  iterations that the spec scans for. An entry classed `inert` needs a reason.
+- The exemption lists of `src/decision-awaits.spec.ts`: the waits and promise constructions in the
+  sources. Each needs a reason.
