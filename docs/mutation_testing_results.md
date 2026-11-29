@@ -32,7 +32,7 @@ the reason next to each file name:
 | `src/sdk/process-env-boundary.spec.ts`       | Reads the source text to check which file names `process.env`                       |
 | `src/check-function-length.spec.ts`          | Runs `scripts/check-function-length.mjs` as a child process                         |
 | `src/check-function-length.baseline.spec.ts` | Runs `scripts/check-function-length.mjs` as a child process                         |
-| `src/check-function-length.key.spec.ts`      | Runs `scripts/check-function-length.mjs` as a child process                         |
+| `src/check-function-length.key.spec.ts`      | Runs `scripts/function-length-key.mjs` in a child process                           |
 | `src/readme-coverage.spec.ts`                | Reads the README, the subpath entry files and `src/sdk/environment.ts`              |
 | `src/decision-awaits.spec.ts`                | Reads the source text with the TypeScript compiler                                  |
 | `src/builtin-calls.spec.ts`                  | Reads the source text with the TypeScript compiler; imports only the table of names |
