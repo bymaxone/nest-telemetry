@@ -39,14 +39,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // nudged, and never met by shortening the text of a warning.
 //
 // Current measured sizes (brotli bytes, Node 24):
-//   sdk 14,564          register 14,703       nest 2,862       observability 909
-//   sdk CJS 14,606      register CJS 171      nest CJS 2,876   observability CJS 927
+//   sdk 14,598          register 14,733       nest 2,862       observability 909
+//   sdk CJS 14,638      register CJS 171      nest CJS 2,876   observability CJS 927
+//
+// The sdk, sdk CJS and register budgets are their measured sizes + 30 B (14,628, 14,668 and
+// 14,763 B). Those bundles capture at load every built-in they call after it, which costs them
+// 30 to 34 B brotli.
 const BUDGETS = [
-  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.252 * 1024 },
-  { name: 'register (node --import)', path: 'dist/register/index.mjs', brotli: 14.3877 * 1024 },
+  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.2852 * 1024 },
+  { name: 'register (node --import)', path: 'dist/register/index.mjs', brotli: 14.417 * 1024 },
   { name: 'nest (module + shutdown)', path: 'dist/nest/index.mjs', brotli: 2.825 * 1024 },
   { name: 'observability (metrics)', path: 'dist/observability/index.mjs', brotli: 0.89 * 1024 },
-  { name: 'sdk (CommonJS)', path: 'dist/sdk/index.cjs', brotli: 14.293 * 1024 },
+  { name: 'sdk (CommonJS)', path: 'dist/sdk/index.cjs', brotli: 14.3243 * 1024 },
   { name: 'register (CommonJS)', path: 'dist/register/index.cjs', brotli: 0.2 * 1024 },
   { name: 'nest (CommonJS)', path: 'dist/nest/index.cjs', brotli: 2.82 * 1024 },
   { name: 'observability (CommonJS)', path: 'dist/observability/index.cjs', brotli: 0.91 * 1024 }

@@ -52,7 +52,7 @@ import {
   resolvedPromise,
   unconsumable
 } from './native-promise'
-import { create, freeze, isPromise, NativePromise } from './primordials'
+import { assign, create, freeze, isPromise, NativePromise } from './primordials'
 import { pollutedNames } from './prototype-guard'
 import { createUrlQueryRedactor } from './redaction'
 import { selectResourceDetectors } from './resource-detectors'
@@ -366,7 +366,7 @@ function buildSdk(
   const { unsafe, service } = read
   // No prototype: the SDK reads serviceName, sampler, idGenerator, textMapPropagator and its providers from
   // this object, and a name that a polluted root prototype holds must not be one of them.
-  const configuration = Object.assign(Object.create(null) as object, {
+  const configuration = assign(create(null) as object, {
     ...signals.overrides,
     resource: resources.resourceFromAttributes(buildResourceAttributes(service, env)),
     resourceDetectors: selectResourceDetectors(

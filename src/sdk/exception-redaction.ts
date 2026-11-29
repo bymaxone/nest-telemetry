@@ -10,6 +10,7 @@ import type { Attributes, AttributeValue, SpanStatus } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
+import { isArray } from './primordials'
 import { REDACTED_QUERY_VALUE as REDACTED } from './redaction'
 
 /** The ending of every V8 `JSON.parse` message that quotes its input. */
@@ -183,7 +184,7 @@ function redactParseErrorMember(member: unknown): unknown {
  * read for the input it holds, so it is replaced.
  */
 function redactParseErrorValue(value: AttributeValue): AttributeValue {
-  if (!Array.isArray(value)) return redactParseErrorMember(value) as AttributeValue
+  if (!isArray(value)) return redactParseErrorMember(value) as AttributeValue
   const elements: readonly unknown[] = value
   return elements.map(redactParseErrorMember) as AttributeValue
 }

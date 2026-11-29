@@ -19,6 +19,7 @@ import {
   isProxy,
   isRegExp,
   keys,
+  NativeRegExp,
   ownKeys,
   rootPrototype,
   toNumber,
@@ -312,7 +313,7 @@ export function settleRegExpList(option: string, value: unknown): readonly RegEx
       if (!isRegExp(entry)) return undefined
       try {
         const { source, flags } = entry
-        return new RegExp(source, flags)
+        return new NativeRegExp(source, flags)
       } catch (cause) {
         throw new TelemetryOptionError(option, 'an array of regular expressions', cause)
       }

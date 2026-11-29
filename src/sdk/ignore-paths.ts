@@ -3,6 +3,7 @@
  * @layer sdk
  */
 import { TelemetryOptionError, settleRegExpList } from './option-kinds'
+import { NativeRegExp } from './primordials'
 import type { IncomingRequestTarget } from './types'
 
 /** The longest path the patterns are tested against; a longer one is never ignored. */
@@ -41,7 +42,7 @@ export function ignorePaths(
     throw new TelemetryOptionError(PATTERNS, EXPECTED)
   }
   const stateless = copied.map(
-    (pattern) => new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
+    (pattern) => new NativeRegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
   )
   return (request) => {
     if (request.url === undefined) {

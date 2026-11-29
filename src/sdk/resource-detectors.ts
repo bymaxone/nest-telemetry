@@ -10,6 +10,8 @@
  */
 import type { ResourceDetector } from '@opentelemetry/resources'
 
+import { entries, fromEntries, NativeSet } from './primordials'
+
 /** The detectors the OTel SDK knows by name in `OTEL_NODE_RESOURCE_DETECTORS`. */
 export interface DetectorMap {
   readonly env: ResourceDetector
@@ -88,8 +90,8 @@ export function withoutAttributes(
         ...detected,
         // Spreading an absent attribute map yields an empty one, so a detector that found nothing
         // needs no case of its own.
-        attributes: Object.fromEntries(
-          Object.entries({ ...detected.attributes }).filter(([name]) => !names.includes(name))
+        attributes: fromEntries(
+          entries({ ...detected.attributes }).filter(([name]) => !names.includes(name))
         )
       }
     }
@@ -126,5 +128,5 @@ export function selectResourceDetectors(
   } else if (selection !== undefined) {
     chosen = selection.flatMap((name) => NAMED.get(name) ?? [])
   }
-  return [...new Set(chosen)].map((name) => available[name])
+  return [...new NativeSet(chosen)].map((name) => available[name])
 }

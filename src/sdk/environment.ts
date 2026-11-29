@@ -9,6 +9,7 @@
  * whatever environment the host hands to `startTelemetry`.
  */
 import { readOwnOrClass } from './option-kinds'
+import { isFiniteNumber, toNumber } from './primordials'
 
 /**
  * Reads one variable of an environment, as the host wrote it: a key that only the root prototype of the
@@ -110,8 +111,8 @@ function readExporterList(raw: string | undefined): string[] {
  */
 function readPositiveNumber(raw: string | undefined): number | undefined {
   // `Number` maps an unset or blank value to `NaN` or `0`, so the one guard covers every case.
-  const value = Number(raw)
-  return Number.isFinite(value) && value > 0 ? value : undefined
+  const value = toNumber(raw)
+  return isFiniteNumber(value) && value > 0 ? value : undefined
 }
 
 /**

@@ -92,23 +92,11 @@
     "count": 3,
     "class": "guarded"
   },
-  "src/sdk/assembly.ts|static|Array.isArray": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/assembly.ts|static|JSON.stringify": {
-    "count": 1,
-    "class": "guarded"
-  },
   "src/sdk/assembly.ts|static|Object.assign": {
-    "count": 5,
+    "count": 1,
     "class": "guarded"
   },
   "src/sdk/assembly.ts|static|Object.create": {
-    "count": 8,
-    "class": "guarded"
-  },
-  "src/sdk/assembly.ts|static|Object.entries": {
     "count": 1,
     "class": "guarded"
   },
@@ -116,18 +104,6 @@
     "count": 1,
     "class": "guarded",
     "iterates": ["array"]
-  },
-  "src/sdk/assembly.ts|static|Object.keys": {
-    "count": 3,
-    "class": "guarded"
-  },
-  "src/sdk/assembly.ts|static|Object.setPrototypeOf": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/assembly.ts|static|Object.values": {
-    "count": 1,
-    "class": "guarded"
   },
   "src/sdk/emit-warning.ts|static|process.emitWarning": {
     "count": 1,
@@ -171,10 +147,6 @@
     "count": 5,
     "class": "guarded"
   },
-  "src/sdk/environment.ts|static|Number.isFinite": {
-    "count": 1,
-    "class": "guarded"
-  },
   "src/sdk/exception-redaction.ts|iterate|for-of": {
     "count": 1,
     "class": "guarded",
@@ -208,32 +180,12 @@
     "count": 2,
     "class": "guarded"
   },
-  "src/sdk/exception-redaction.ts|static|Array.isArray": {
-    "count": 1,
-    "class": "guarded"
-  },
   "src/sdk/export-failure.ts|static|Symbol.for": {
     "count": 1,
     "class": "guarded"
   },
   "src/sdk/export-guard.ts|static|Symbol.for": {
     "count": 2,
-    "class": "guarded"
-  },
-  "src/sdk/handle.ts|static|Number.isFinite": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/handle.ts|static|Reflect.deleteProperty": {
-    "count": 2,
-    "class": "guarded"
-  },
-  "src/sdk/handle.ts|static|Reflect.get": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/handle.ts|static|Reflect.set": {
-    "count": 1,
     "class": "guarded"
   },
   "src/sdk/handle.ts|static|Symbol.for": {
@@ -345,10 +297,6 @@
     "count": 1,
     "class": "guarded"
   },
-  "src/sdk/resource-detectors.ts|static|Object.entries": {
-    "count": 1,
-    "class": "guarded"
-  },
   "src/sdk/resource-detectors.ts|static|Object.fromEntries": {
     "count": 1,
     "class": "guarded",
@@ -360,14 +308,6 @@
     "iterates": ["array"]
   },
   "src/sdk/start.ts|method|.map": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/start.ts|static|Object.assign": {
-    "count": 1,
-    "class": "guarded"
-  },
-  "src/sdk/start.ts|static|Object.create": {
     "count": 1,
     "class": "guarded"
   },
