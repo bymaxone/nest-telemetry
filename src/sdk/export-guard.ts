@@ -229,15 +229,17 @@ function armTransport(exporter: unknown): void {
     const name = PROVIDERS[at] as (typeof PROVIDERS)[number]
     const provider = own(parameters, name)
     if (typeof provider !== 'function') continue
+    // The wrapper's `name` is `value`, the name of this binding.
+    const value = function (this: unknown, ...args: unknown[]): unknown {
+      if (pollutedNames() > 0) throw dropped()
+      return refuseIfPolluted(apply(provider, this, args))
+    }
     defineProperty(parameters, name, {
       __proto__: null,
       configurable: true,
       writable: true,
       enumerable: true,
-      value: function (this: unknown, ...args: unknown[]): unknown {
-        if (pollutedNames() > 0) throw dropped()
-        return refuseIfPolluted(apply(provider, this, args))
-      }
+      value
     } as PropertyDescriptor)
   }
   defineProperty(transport, ARMED, { __proto__: null, value: true } as PropertyDescriptor)
@@ -256,22 +258,24 @@ export function guardExports(exporter: object): void {
     return
   }
   const original = base.export
+  // The wrapper's `name` is `value`, the name of this binding.
+  const value = function (
+    this: unknown,
+    items: unknown,
+    done: (result: { code: number; error?: unknown }) => void
+  ): void {
+    if (pollutedNames() > 0) {
+      done({ code: FAILED, error: dropped() })
+      return
+    }
+    armTransport(this)
+    apply(original, this, [items, done])
+  }
   defineProperty(base, 'export', {
     __proto__: null,
     configurable: true,
     writable: true,
-    value: function (
-      this: unknown,
-      items: unknown,
-      done: (result: { code: number; error?: unknown }) => void
-    ): void {
-      if (pollutedNames() > 0) {
-        done({ code: FAILED, error: dropped() })
-        return
-      }
-      armTransport(this)
-      apply(original, this, [items, done])
-    }
+    value
   } as PropertyDescriptor)
   defineProperty(base, MARK, { __proto__: null, value: true } as PropertyDescriptor)
 }

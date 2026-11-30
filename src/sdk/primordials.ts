@@ -122,8 +122,9 @@ export const promisePrototype = getPrototypeOf(engineSample) as Promise<unknown>
  * host may have replaced; a start can then still be built and refused rather than throw at its caller, and the
  * guard counts that slot as changed.
  */
-export const NativePromise = (dataValue(promisePrototype, 'constructor') ??
-  runInFreshRealm('Promise')) as PromiseConstructor
+const promiseConstructor: unknown =
+  dataValue(promisePrototype, 'constructor') ?? runInFreshRealm('Promise')
+export const NativePromise = promiseConstructor as PromiseConstructor
 
 /**
  * The `then` that {@link promisePrototype} holds, read as a data property when this module loaded. Called on a promise
