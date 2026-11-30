@@ -8,6 +8,26 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [1.0.19] - 2026-11-30
+
+### Changed
+
+- The timers of the shutdown deadline are read when the library loads. A host test that installs fake timers
+  after it imports the library no longer drives the shutdown deadline with its fake clock.
+
+### Fixed
+
+- After its startup check has passed, the library reads no global binding again other than `process`. The timers of
+  the shutdown deadline, `Error`, `Proxy`, `Math.max`, the `Promise` constructor whose statics it calls and
+  `globalThis` are now read when the library loads, so one of them replaced later no longer stands in for the one
+  read at load. The bundles that read them grow, and their size budgets were raised to match.
+
+### Apply to a derived backend
+
+A test that relies on fake timers to end the shutdown deadline installs them before it imports the library, or
+imports a fresh copy of it after installing them (for example with `jest.isolateModulesAsync`). No option or export
+was added or removed.
+
 ## [1.0.18] - 2026-11-29
 
 ### Fixed
@@ -757,6 +777,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.0.19]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.19
 [1.0.18]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.18
 [1.0.17]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.17
 [1.0.16]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.16
