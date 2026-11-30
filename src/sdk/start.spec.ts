@@ -663,9 +663,11 @@ describe('startTelemetry', () => {
         await jest.advanceTimersByTimeAsync(299)
         expect(settled).not.toHaveBeenCalled()
         await jest.advanceTimersByTimeAsync(1)
-        await done
         expect(settled).toHaveBeenCalledTimes(1)
+        await done
       } finally {
+        // A deadline still pending here would end that shutdown after the next test cleared the registry.
+        await jest.runOnlyPendingTimersAsync()
         jest.useRealTimers()
       }
     })

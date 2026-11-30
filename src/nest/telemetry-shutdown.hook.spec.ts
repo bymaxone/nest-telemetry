@@ -276,14 +276,16 @@ describe('the warning route', () => {
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()
       await jest.advanceTimersByTimeAsync(400)
-      await done
       expect(logger.errorStructured).toHaveBeenCalledTimes(1)
+      await done
       const [key, error] = logger.errorStructured.mock.calls[0] as [string, Error]
       expect(key).toBe(TELEMETRY_SHUTDOWN_TIMEOUT_KEY)
       expect(error).toBeInstanceOf(Error)
       expect(error.message).toContain('400 ms')
       expect(emitWarning).not.toHaveBeenCalled()
     } finally {
+      // A deadline still pending here would end that shutdown after the next test cleared the registry.
+      await jest.runOnlyPendingTimersAsync()
       jest.useRealTimers()
     }
   })
@@ -432,8 +434,11 @@ describe('an asynchronous structured logger that rejects', () => {
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()
       await jest.advanceTimersByTimeAsync(400)
+      expect(rejecting).toHaveBeenCalledTimes(1)
       await done
     } finally {
+      // A deadline still pending here would end that shutdown after the next test cleared the registry.
+      await jest.runOnlyPendingTimersAsync()
       jest.useRealTimers()
     }
     await settle()

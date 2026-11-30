@@ -310,7 +310,9 @@ describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', (
     })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    // A deadline still pending here would end that shutdown after the next test cleared the registry.
+    await jest.runOnlyPendingTimersAsync()
     jest.useRealTimers()
   })
 
@@ -327,8 +329,8 @@ describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', (
       await jest.advanceTimersByTimeAsync(4999)
       expect(emitWarning).not.toHaveBeenCalled()
       await jest.advanceTimersByTimeAsync(1)
-      await done
       expect(String(emitWarning.mock.calls[0]?.[0])).toContain('did not finish within 5000 ms')
+      await done
     }
   )
 })
