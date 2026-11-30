@@ -23,7 +23,7 @@ Score = `(killed + timeout) / (killed + timeout + survived)` = `1517 / 1517 = 10
 
 The workflow then runs the inventory gate in `enforce` mode: every unit test must have run in the
 mutation run.
-Eight specs are exempt. None judges a mutant, and `scripts/mutation-inventory.exempt.json` records
+The exempt specs judge no mutant, and `scripts/mutation-inventory.exempt.json` records
 the reason next to each file name:
 
 | Spec                                         | What it does instead of judging a mutant                                            |
@@ -37,7 +37,7 @@ the reason next to each file name:
 | `src/builtin-calls.spec.ts`                  | Reads the source text with the TypeScript compiler; imports only the table of names |
 | `src/global-bindings.spec.ts`                | Reads the source text with the TypeScript compiler; imports only the table of names |
 
-The first six import nothing from `src/`. The last two import `GUARDED_BUILTINS` from
+Only those that import the table of names reach `src/`: they import `GUARDED_BUILTINS` from
 `src/sdk/prototype-guard.ts`, and `jest.stryker.config.ts` leaves them out of the mutation run: the
 instrumented text they would read is not the source.
 
