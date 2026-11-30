@@ -300,6 +300,16 @@ describe('startTelemetry reads enabled and env once', () => {
 })
 
 describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', () => {
+  let timedStart: typeof StartTelemetry
+
+  beforeEach(async () => {
+    // The library reads the timers when it loads, so the copy under test loads after they are faked.
+    jest.useFakeTimers()
+    await jest.isolateModulesAsync(async () => {
+      ;({ startTelemetry: timedStart } = await import('./start'))
+    })
+  })
+
   afterEach(() => {
     jest.useRealTimers()
   })
@@ -311,9 +321,8 @@ describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', (
       // shutdown with a flush that never ends gives up at 5000 ms and says so.
       const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
       mockSdkInstance.shutdown.mockReturnValue(new Promise<void>(() => undefined))
-      const handle = await startTelemetry({ env: {}, shutdownTimeoutMs: value as number })
+      const handle = await timedStart({ env: {}, shutdownTimeoutMs: value as number })
       emitWarning.mockClear()
-      jest.useFakeTimers()
       const done = handle.shutdown()
       await jest.advanceTimersByTimeAsync(4999)
       expect(emitWarning).not.toHaveBeenCalled()

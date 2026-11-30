@@ -17,6 +17,7 @@ import {
   fromEntries,
   isArray,
   keys,
+  NativeProxy,
   NativeSet,
   notANumber,
   setPrototypeOf,
@@ -262,7 +263,7 @@ const INSTRUMENTATION_PREFIX = '@opentelemetry/instrumentation-'
  * @returns The same map, answering with an empty entry for an instrumentation name it does not hold.
  */
 function answerEveryName(map: Record<string, Record<string, unknown>>): InstrumentationConfigMap {
-  return new Proxy(map, {
+  return new NativeProxy(map, {
     get: (target, name): Record<string, unknown> | undefined =>
       typeof name === 'string' && name.startsWith(INSTRUMENTATION_PREFIX)
         ? (target[name] ?? create(null))

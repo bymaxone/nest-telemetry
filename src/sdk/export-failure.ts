@@ -14,7 +14,7 @@
  */
 
 import { codeOf, POLLUTED_CODE } from './error-code'
-import { apply, clockNow, clockOwner, reflectGet, reflectSet } from './primordials'
+import { apply, clockNow, clockOwner, globalObject, reflectGet, reflectSet } from './primordials'
 import { reportWarning } from './warning-sink'
 
 /** What an export hands its callback: `code` is 0 for success, anything else is a failure. */
@@ -41,7 +41,7 @@ const COUNT_KEY = Symbol.for('@bymax-one/nest-telemetry/export-failures')
  * @returns The number of failed exports since the process started.
  */
 export function exportFailureCount(): number {
-  const count = reflectGet(globalThis, COUNT_KEY)
+  const count = reflectGet(globalObject, COUNT_KEY)
   return typeof count === 'number' ? count : 0
 }
 
@@ -70,7 +70,7 @@ export function warnOnExportFailure<E extends ObservableExporter>(
       (result: ExportOutcome): void => {
         if (result.code !== SUCCESS) {
           // Counted before the warning window, so a collector that stays down keeps counting.
-          reflectSet(globalThis, COUNT_KEY, exportFailureCount() + 1)
+          reflectSet(globalObject, COUNT_KEY, exportFailureCount() + 1)
         }
         if (result.code !== SUCCESS && clock() - lastWarning >= WINDOW_MS) {
           lastWarning = clock()
