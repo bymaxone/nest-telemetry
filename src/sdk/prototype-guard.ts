@@ -82,6 +82,13 @@ export const GUARDED_BUILTINS: readonly GuardedRow[] = [
 /** The expression that reads every guarded object of a realm, in the order of {@link GUARDED_BUILTINS}. */
 const EXPRESSION = `[${GUARDED_BUILTINS.map(([expression]) => expression).join(', ')}]`
 
+/** The source a fresh realm runs to hand over its descriptors, its text reader and {@link EXPRESSION}'s objects. */
+const PRISTINE_SOURCE =
+  '({ descriptors: Object.getOwnPropertyDescriptors(Object.prototype), ' +
+  'sourceOf: (value) => Function.prototype.toString.call(value), ' +
+  'promiseSource: Function.prototype.toString.call(Promise), ' +
+  `objects: ${EXPRESSION} })`
+
 /** The prototypes of the iterators of an array and of a set, read when this module loads: no name reaches them. */
 const ARRAY_ITERATOR = getPrototypeOf([][Symbol.iterator]()) as object
 const SET_ITERATOR = getPrototypeOf(new Set()[Symbol.iterator]()) as object
@@ -159,12 +166,7 @@ const loaded = getOwnPropertyDescriptors(rootPrototype) as Record<
  */
 function build(): Pristine | undefined {
   try {
-    const made = runInFreshRealm(
-      '({ descriptors: Object.getOwnPropertyDescriptors(Object.prototype), ' +
-        'sourceOf: (value) => Function.prototype.toString.call(value), ' +
-        'promiseSource: Function.prototype.toString.call(Promise), ' +
-        `objects: ${EXPRESSION} })`
-    ) as {
+    const made = runInFreshRealm(PRISTINE_SOURCE) as {
       descriptors: Descriptors
       sourceOf: Pristine['sourceOf']
       promiseSource: string

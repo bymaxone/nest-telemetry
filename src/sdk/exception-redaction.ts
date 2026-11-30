@@ -60,7 +60,8 @@ export function redactParseErrorText(text: string): string {
   const named = namesToken(text)
   const parts = text.split(PARSE_ERROR_END)
   if (parts.length === 1) return named ? `${classHead(text)}${REDACTED}` : text
-  const rest = parts[parts.length - 1] as string
+  const last = parts.length - 1
+  const rest = parts[last] as string
   const kept = named ? leadingFrames(rest) : rest
   return `${classHead(text)}${REDACTED} ${PARSE_ERROR_END}${kept}`
 }
@@ -114,7 +115,7 @@ export function redactStackText(stack: string, message: unknown): string {
   }
   const lines = rest.split('\n')
   let first = lines.length
-  while (first > 1 && isFrame(lines[first - 1] as string)) first -= 1
+  while (first > 1 && isFrame(lineBefore(lines, first))) first -= 1
   let redacted = `${classHead(stack)}${REDACTED}`
   for (let at = first; at < lines.length; at += 1) redacted += `\n${lines[at] as string}`
   return redacted
@@ -291,4 +292,16 @@ export function createExceptionTextRedactor(everyMessage: boolean): SpanProcesso
     shutdown: resolvedPromise,
     forceFlush: resolvedPromise
   }
+}
+
+/**
+ * The line just before a position.
+ *
+ * @param lines - The lines of a text.
+ * @param at - A position from 1 up to the number of lines.
+ * @returns The line at `at - 1`.
+ */
+function lineBefore(lines: readonly string[], at: number): string {
+  const before = at - 1
+  return lines[before] as string
 }

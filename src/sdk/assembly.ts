@@ -263,12 +263,15 @@ const INSTRUMENTATION_PREFIX = '@opentelemetry/instrumentation-'
  * @returns The same map, answering with an empty entry for an instrumentation name it does not hold.
  */
 function answerEveryName(map: Record<string, Record<string, unknown>>): InstrumentationConfigMap {
-  return new NativeProxy(map, {
-    get: (target, name): Record<string, unknown> | undefined =>
-      typeof name === 'string' && name.startsWith(INSTRUMENTATION_PREFIX)
-        ? (target[name] ?? create(null))
-        : undefined
-  }) as InstrumentationConfigMap
+  return new NativeProxy(map, EVERY_NAME) as InstrumentationConfigMap
+}
+
+/** The traps of {@link answerEveryName}. */
+const EVERY_NAME: ProxyHandler<Record<string, Record<string, unknown>>> = {
+  get: (target, name): Record<string, unknown> | undefined =>
+    typeof name === 'string' && name.startsWith(INSTRUMENTATION_PREFIX)
+      ? (target[name] ?? create(null))
+      : undefined
 }
 
 /**
@@ -318,20 +321,22 @@ export function buildInstrumentationConfig(
   }
   const redactRedis = options.unsafe?.disableRedisArgumentRedaction !== true
   const disableLogSending = !(instrumentations.sendLogs ?? signals.sendLogs)
-  const library = assign(create(null), {
+  const settings: Record<string, Record<string, unknown>> = {
     [FS_INSTRUMENTATION]: { enabled: instrumentations.fs === true },
     [HTTP_INSTRUMENTATION]: {},
     [PINO_INSTRUMENTATION]: { disableLogSending },
     [WINSTON_INSTRUMENTATION]: { disableLogSending },
     [BUNYAN_INSTRUMENTATION]: { disableLogSending }
-  }) as Record<string, Record<string, unknown>>
+  }
+  const library = assign(create(null), settings) as Record<string, Record<string, unknown>>
   const merged = mergeEntries(library, overrides)
   const hostParams = merged[HTTP_INSTRUMENTATION]?.['redactedQueryParams']
+  const redactedQueryParams = buildRedactedQueryParams([
+    ...(isArray(hostParams) ? (hostParams as string[]) : []),
+    ...(options.extraRedactedQueryParams ?? [])
+  ])
   merged[HTTP_INSTRUMENTATION] = assign(create(null), merged[HTTP_INSTRUMENTATION], {
-    redactedQueryParams: buildRedactedQueryParams([
-      ...(isArray(hostParams) ? (hostParams as string[]) : []),
-      ...(options.extraRedactedQueryParams ?? [])
-    ])
+    redactedQueryParams
   }) as Record<string, unknown>
   const ignoreIncomingRequest = options.ignoreIncomingRequest
   if (isPresent(ignoreIncomingRequest)) {

@@ -206,10 +206,12 @@ export function createHandle(
     stopping: boolean
     shutdown: () => Promise<void>
   }
+  // Named `get`, the name the getter had when written inside the descriptor.
+  const get = (): boolean => flush !== undefined && !finished
   defineProperty(handle, 'stopping', {
     __proto__: null,
     enumerable: true,
-    get: (): boolean => flush !== undefined && !finished
+    get
   } as PropertyDescriptor)
   handle.enabled = true
   handle.shutdown = (): Promise<void> => {
