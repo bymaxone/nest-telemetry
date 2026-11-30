@@ -121,34 +121,6 @@ function textOf(node: ts.Node, name: string): string {
 }
 
 /**
- * The names a source declares anywhere in it, so a local that shares the name of a global is not read as the
- * global.
- */
-function declaredNames(file: ts.SourceFile): Set<string> {
-  const names = new Set<string>()
-  const visit = (node: ts.Node): void => {
-    const parent = node.parent as ts.Node | undefined
-    if (
-      ts.isIdentifier(node) &&
-      parent !== undefined &&
-      (ts.isVariableDeclaration(parent) ||
-        ts.isParameter(parent) ||
-        ts.isFunctionDeclaration(parent) ||
-        ts.isClassDeclaration(parent) ||
-        ts.isBindingElement(parent) ||
-        ts.isImportSpecifier(parent) ||
-        ts.isImportClause(parent) ||
-        ts.isNamespaceImport(parent)) &&
-      parent.name === node
-    )
-      names.add(node.text)
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return names
-}
-
-/**
  * The reads of a replaceable global binding in one source that run after the load, as `scope|text` with the line.
  *
  * @param path - The name the source is reported under.
@@ -158,14 +130,8 @@ function declaredNames(file: ts.SourceFile): Set<string> {
 function lateReads(path: string, source: string): string[] {
   const found: string[] = []
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-  const local = declaredNames(file)
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isIdentifier(node) &&
-      REPLACEABLE.has(node.text) &&
-      !local.has(node.text) &&
-      !isNotARead(node)
-    ) {
+    if (ts.isIdentifier(node) && REPLACEABLE.has(node.text) && !isNotARead(node)) {
       const scope = scopeOf(node)
       if (scope !== undefined) {
         const { line } = file.getLineAndCharacterOfPosition(node.getStart())
@@ -219,8 +185,9 @@ describe('the global bindings in the sources', () => {
   it('sees each kind of read inside a function and none at module load', () => {
     // Scenario: the rule is only as good as what it sees; a call, a construction, a static, a constant, a
     // value, globalThis, a timer, an instance field and an arrow are each reported, while the same reads at the
-    // top of a module, in a static field, as a type, a key, a member name, a declaration or a local that shares
-    // a global's name are not.
+    // top of a module, in a static field, as a type, a key, a member name or a declaration are not. A local
+    // that shares a global's name is reported too, so a parameter in one function cannot hide a read of the
+    // global in another.
     const source = [
       'const atLoad = Object.create(null)',
       'const list = new Set([1])',
@@ -237,7 +204,9 @@ describe('the global bindings in the sources', () => {
       '}',
       'const arrow = (value: unknown): value is string[] => Array.isArray(value)',
       'function shadowed<Request>(Proxy: number, request: Request) { return [Proxy, request] }',
-      'export { atLoad, list, Holder, late, arrow, shadowed }'
+      'function named(Error: string) { return Error }',
+      'function thrown() { return new Error("x") }',
+      'export { atLoad, list, Holder, late, arrow, shadowed, named, thrown }'
     ].join('\n')
     expect(lateReads('probe.ts', source)).toEqual([
       'probe.ts:3 <field>|Number.NaN',
@@ -248,7 +217,10 @@ describe('the global bindings in the sources', () => {
       'probe.ts:9 late|Map',
       'probe.ts:10 late|globalThis.Reflect',
       'probe.ts:11 late|setTimeout',
-      'probe.ts:14 <anonymous>|Array.isArray'
+      'probe.ts:14 <anonymous>|Array.isArray',
+      'probe.ts:15 shadowed|Proxy',
+      'probe.ts:16 named|Error',
+      'probe.ts:17 thrown|new Error'
     ])
   })
 })
