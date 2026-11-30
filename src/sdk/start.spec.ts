@@ -648,11 +648,16 @@ describe('startTelemetry', () => {
   describe('shutdownTimeoutMs', () => {
     it('is handed to the handle, so a hung flush ends at the host deadline', async () => {
       // Scenario: the host's option reaches the flush; the SDK's shutdown never settles here.
+      // The library reads the timers when it loads, so the copy under test loads after they are faked.
       jest.useFakeTimers()
       try {
+        let timedStart: typeof StartTelemetry = startTelemetry
+        await jest.isolateModulesAsync(async () => {
+          ;({ startTelemetry: timedStart } = await import('./start'))
+        })
         jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
         mockSdkInstance.shutdown.mockReturnValue(new Promise<void>(() => undefined))
-        const handle = await startTelemetry({ serviceName: 'api', shutdownTimeoutMs: 300, env: {} })
+        const handle = await timedStart({ serviceName: 'api', shutdownTimeoutMs: 300, env: {} })
         const settled = jest.fn()
         const done = handle.shutdown().then(settled)
         await jest.advanceTimersByTimeAsync(299)

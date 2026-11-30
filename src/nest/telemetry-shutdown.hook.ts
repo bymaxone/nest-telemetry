@@ -8,6 +8,7 @@ import { ModuleRef } from '@nestjs/core'
 
 import { codeOf } from '../sdk/error-code'
 import { shutdownTelemetry } from '../sdk/handle'
+import { ErrorClass, NativePromise } from '../sdk/primordials'
 import { emitAsProcessWarning, registerWarningSink } from '../sdk/warning-sink'
 import type { TelemetryWarning } from '../sdk/warning-sink'
 
@@ -71,7 +72,7 @@ export interface IProviderLookup {
  * @param fallback - Reports through the channel that needs no application logger.
  */
 function absorbRejection(result: unknown, fallback: () => void): void {
-  Promise.resolve(result).catch(fallback)
+  NativePromise.resolve(result).catch(fallback)
 }
 
 /** Awaits the SDK flush as part of the application's own graceful shutdown. */
@@ -130,7 +131,7 @@ export class TelemetryShutdownHook implements OnApplicationShutdown, OnModuleIni
       typeof logger?.errorStructured === 'function'
     ) {
       absorbRejection(
-        logger.errorStructured(TELEMETRY_SHUTDOWN_TIMEOUT_KEY, new Error(warning.text)),
+        logger.errorStructured(TELEMETRY_SHUTDOWN_TIMEOUT_KEY, new ErrorClass(warning.text)),
         () => emitAsProcessWarning(warning)
       )
       return true
@@ -162,7 +163,7 @@ export class TelemetryShutdownHook implements OnApplicationShutdown, OnModuleIni
    */
   private report(error: unknown): void {
     const failure =
-      error instanceof Error ? error : new Error('The telemetry SDK failed to shut down.')
+      error instanceof ErrorClass ? error : new ErrorClass('The telemetry SDK failed to shut down.')
     try {
       const logger = this.structuredLogger()
       if (typeof logger?.errorStructured === 'function') {

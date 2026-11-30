@@ -39,20 +39,24 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // nudged, and never met by shortening the text of a warning.
 //
 // Current measured sizes (brotli bytes, Node 24):
-//   sdk 14,598          register 14,733       nest 2,862       observability 909
-//   sdk CJS 14,638      register CJS 171      nest CJS 2,876   observability CJS 927
+//   sdk 14,642          register 14,790       nest 2,873       observability 922
+//   sdk CJS 14,671      register CJS 171      nest CJS 2,889   observability CJS 928
 //
-// The sdk, sdk CJS and register budgets are their measured sizes + 30 B (14,628, 14,668 and
-// 14,763 B). Those bundles capture at load the compared built-ins they call after it, which costs
-// them 30 to 34 B brotli.
+// The sdk, sdk CJS, register, nest CJS and observability budgets are their measured sizes + 30 B
+// (14,672, 14,701, 14,820, 2,919 and 952 B). Those bundles read at load every global binding they
+// use after it, the timers and the global object included, which costs them 13 to 57 B brotli.
 const BUDGETS = [
-  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.2852 * 1024 },
-  { name: 'register (node --import)', path: 'dist/register/index.mjs', brotli: 14.417 * 1024 },
+  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.328125 * 1024 },
+  { name: 'register (node --import)', path: 'dist/register/index.mjs', brotli: 14.47265625 * 1024 },
   { name: 'nest (module + shutdown)', path: 'dist/nest/index.mjs', brotli: 2.825 * 1024 },
-  { name: 'observability (metrics)', path: 'dist/observability/index.mjs', brotli: 0.89 * 1024 },
-  { name: 'sdk (CommonJS)', path: 'dist/sdk/index.cjs', brotli: 14.3243 * 1024 },
+  {
+    name: 'observability (metrics)',
+    path: 'dist/observability/index.mjs',
+    brotli: 0.9296875 * 1024
+  },
+  { name: 'sdk (CommonJS)', path: 'dist/sdk/index.cjs', brotli: 14.3564453125 * 1024 },
   { name: 'register (CommonJS)', path: 'dist/register/index.cjs', brotli: 0.2 * 1024 },
-  { name: 'nest (CommonJS)', path: 'dist/nest/index.cjs', brotli: 2.82 * 1024 },
+  { name: 'nest (CommonJS)', path: 'dist/nest/index.cjs', brotli: 2.8505859375 * 1024 },
   { name: 'observability (CommonJS)', path: 'dist/observability/index.cjs', brotli: 0.91 * 1024 }
 ]
 

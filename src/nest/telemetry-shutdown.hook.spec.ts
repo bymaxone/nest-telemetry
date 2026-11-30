@@ -21,6 +21,18 @@ import {
   TelemetryShutdownHook
 } from './telemetry-shutdown.hook'
 
+/**
+ * `createHandle` from a copy of the handle module loaded after the timers were faked: the library reads the timers
+ * when it loads, so only such a copy runs its deadline on the fake clock.
+ */
+async function timedCreateHandle(): Promise<typeof createHandle> {
+  let loaded = createHandle
+  await jest.isolateModulesAsync(async () => {
+    ;({ createHandle: loaded } = await import('../sdk/handle'))
+  })
+  return loaded
+}
+
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
 const USER_INFO = 'user:hunter2'
 
@@ -258,7 +270,8 @@ describe('the warning route', () => {
     jest.useFakeTimers()
     try {
       const logger = { errorStructured: jest.fn() }
-      registerHandle(createHandle(() => new Promise<void>(() => undefined), 400))
+      const timed = await timedCreateHandle()
+      registerHandle(timed(() => new Promise<void>(() => undefined), 400))
       const hook = new TelemetryShutdownHook(moduleRef(logger))
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()
@@ -413,7 +426,8 @@ describe('an asynchronous structured logger that rejects', () => {
     // Scenario: the deadline passes and the host's logger rejects while the timeout is reported.
     jest.useFakeTimers()
     try {
-      registerHandle(createHandle(() => new Promise<void>(() => undefined), 400))
+      const timed = await timedCreateHandle()
+      registerHandle(timed(() => new Promise<void>(() => undefined), 400))
       const hook = new TelemetryShutdownHook(moduleRef({ errorStructured: rejecting }))
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()

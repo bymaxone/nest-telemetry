@@ -51,20 +51,9 @@ const EXEMPT: readonly Exemption[] = [
   },
   {
     file: 'nest/telemetry-shutdown.hook.ts',
-    text: 'Promise.resolve(…)',
-    reason:
-      'Takes the promise an application logger returned, whose outcome nobody uses for a verdict.'
-  },
-  {
-    file: 'nest/telemetry-shutdown.hook.ts',
-    text: 'Promise.resolve(result).catch(…)',
+    text: 'NativePromise.resolve(result).catch(…)',
     reason:
       'Only turns a rejected logger entry into a process warning; the outcome decides nothing.'
-  },
-  {
-    file: 'register/boot.ts',
-    text: 'Promise.allSettled(…)',
-    reason: 'A flush on exit whose outcome is discarded with `void`; nothing is decided by it.'
   },
   {
     file: 'register/boot.ts',

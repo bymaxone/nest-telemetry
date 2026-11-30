@@ -15,6 +15,7 @@ import {
   shutdownTelemetry
 } from './handle'
 import type { RunningHandle } from './handle'
+import type * as HandleModule from './handle'
 import { clearWarningSink, registerWarningSink } from './warning-sink'
 
 /** A stop function whose completion the test controls. */
@@ -69,6 +70,36 @@ afterEach(() => {
   clearHandle()
   clearPendingStart()
 })
+
+/** Loads a copy of the handle module of its own, so it reads the timers that are installed now. */
+async function loadHandle(): Promise<typeof HandleModule> {
+  let loaded: typeof HandleModule | undefined
+  await jest.isolateModulesAsync(async () => {
+    loaded = await import('./handle')
+  })
+  return loaded as typeof HandleModule
+}
+
+/** The global object, read when the spec loads, so a case that replaces the `globalThis` binding can restore it. */
+const realGlobal = globalThis
+
+/**
+ * Runs `act` with a global binding replaced, and puts the binding back before anything is asserted.
+ *
+ * @param name - The global binding.
+ * @param value - What it holds while `act` runs.
+ * @param act - The code under test.
+ * @returns What `act` returned or resolved with.
+ */
+async function withGlobal<T>(name: string, value: unknown, act: () => T | Promise<T>): Promise<T> {
+  const saved = Object.getOwnPropertyDescriptor(realGlobal, name) as PropertyDescriptor
+  Object.defineProperty(realGlobal, name, { ...saved, value })
+  try {
+    return await act()
+  } finally {
+    Object.defineProperty(realGlobal, name, saved)
+  }
+}
 
 describe('pendingStart', () => {
   it('is undefined when no start is under way', () => {
@@ -223,8 +254,12 @@ describe('createHandle shutdown deadline', () => {
   // A case that expects the deadline to have passed asserts that shutdown settled before it awaits
   // it, so a wrong deadline fails on that assertion and not on the test timeout.
 
-  beforeEach(() => {
+  // The module reads its timers when it loads, so each case loads its own copy once the fake timers are in.
+  let timed: typeof HandleModule
+
+  beforeEach(async () => {
     jest.useFakeTimers()
+    timed = await loadHandle()
   })
 
   afterEach(() => {
@@ -237,7 +272,7 @@ describe('createHandle shutdown deadline', () => {
     const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop } = deferredStop()
     const settled = jest.fn()
-    const done = createHandle(stop).shutdown().then(settled)
+    const done = timed.createHandle(stop).shutdown().then(settled)
     await jest.advanceTimersByTimeAsync(4999)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
@@ -263,7 +298,7 @@ describe('createHandle shutdown deadline', () => {
     try {
       const { stop } = deferredStop()
       const settled = jest.fn()
-      const done = createHandle(stop, 250).shutdown().then(settled)
+      const done = timed.createHandle(stop, 250).shutdown().then(settled)
       await jest.advanceTimersByTimeAsync(250)
       expect(settled).toHaveBeenCalledTimes(1)
       await done
@@ -282,7 +317,7 @@ describe('createHandle shutdown deadline', () => {
     jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop } = deferredStop()
     const settled = jest.fn()
-    const done = createHandle(stop, 250).shutdown().then(settled)
+    const done = timed.createHandle(stop, 250).shutdown().then(settled)
     await jest.advanceTimersByTimeAsync(249)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
@@ -298,7 +333,7 @@ describe('createHandle shutdown deadline', () => {
       jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
       const { stop } = deferredStop()
       const settled = jest.fn()
-      const done = createHandle(stop, value).shutdown().then(settled)
+      const done = timed.createHandle(stop, value).shutdown().then(settled)
       await jest.advanceTimersByTimeAsync(4999)
       expect(settled).not.toHaveBeenCalled()
       await jest.advanceTimersByTimeAsync(1)
@@ -312,7 +347,7 @@ describe('createHandle shutdown deadline', () => {
     jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop } = deferredStop()
     const settled = jest.fn()
-    const done = createHandle(stop, 120_000).shutdown().then(settled)
+    const done = timed.createHandle(stop, 120_000).shutdown().then(settled)
     await jest.advanceTimersByTimeAsync(119_999)
     expect(settled).not.toHaveBeenCalled()
     await jest.advanceTimersByTimeAsync(1)
@@ -324,7 +359,7 @@ describe('createHandle shutdown deadline', () => {
     // Scenario: the healthy path leaves no timer behind and no warning.
     const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop, finish } = deferredStop()
-    const done = createHandle(stop).shutdown()
+    const done = timed.createHandle(stop).shutdown()
     finish()
     await done
     expect(jest.getTimerCount()).toBe(0)
@@ -335,7 +370,7 @@ describe('createHandle shutdown deadline', () => {
     // Scenario: a quick, definite failure is the caller's to see, as before; only a hang is cut.
     const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop, fail } = deferredStop()
-    const done = createHandle(stop).shutdown()
+    const done = timed.createHandle(stop).shutdown()
     const outcome = expect(done).rejects.toThrow('refused')
     fail(new Error('refused'))
     await outcome
@@ -343,15 +378,23 @@ describe('createHandle shutdown deadline', () => {
     expect(emitWarning).not.toHaveBeenCalled()
   })
 
-  it('does not keep the process alive for the deadline', () => {
-    // Scenario: the timer is a safety net, never a reason for the process to wait.
-    const unref = jest.spyOn(global, 'setTimeout')
-    createHandle(deferredStop().stop)
-      .shutdown()
-      .catch(() => undefined)
-    const timer = unref.mock.results[unref.mock.results.length - 1]?.value as { hasRef(): boolean }
-    expect(timer.hasRef()).toBe(false)
-    unref.mockRestore()
+  it('does not keep the process alive for the deadline', async () => {
+    // Scenario: the timer is a safety net, never a reason for the process to wait. The copy is loaded with
+    // the real timers under a spy, so the timer it reads at load is the one observed.
+    jest.useRealTimers()
+    const spy = jest.spyOn(global, 'setTimeout')
+    try {
+      const fresh = await loadHandle()
+      fresh
+        .createHandle(deferredStop().stop)
+        .shutdown()
+        .catch(() => undefined)
+      const timer = spy.mock.results[spy.mock.results.length - 1]?.value as NodeJS.Timeout
+      expect(timer.hasRef()).toBe(false)
+      clearBound(timer)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('marks the SDK as stopped and clears its registration at the deadline', async () => {
@@ -359,16 +402,16 @@ describe('createHandle shutdown deadline', () => {
     // caller already moved past, whichever way the flush ends.
     jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop } = deferredStop()
-    const handle = createHandle(stop)
-    registerHandle(handle)
+    const handle = timed.createHandle(stop)
+    timed.registerHandle(handle)
     const settled = jest.fn()
     const done = handle.shutdown().then(settled)
-    expect(hasStopped()).toBe(false)
+    expect(timed.hasStopped()).toBe(false)
     await jest.advanceTimersByTimeAsync(5000)
     expect(settled).toHaveBeenCalledTimes(1)
     await done
-    expect(hasStopped()).toBe(true)
-    expect(currentHandle()).toBeUndefined()
+    expect(timed.hasStopped()).toBe(true)
+    expect(timed.currentHandle()).toBeUndefined()
     expect(handle.stopping).toBe(false)
   })
 
@@ -380,7 +423,7 @@ describe('createHandle shutdown deadline', () => {
     jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     const { stop, fail } = deferredStop()
     const settled = jest.fn()
-    const done = createHandle(stop).shutdown().then(settled)
+    const done = timed.createHandle(stop).shutdown().then(settled)
     await jest.advanceTimersByTimeAsync(5000)
     expect(settled).toHaveBeenCalledTimes(1)
     await done
@@ -470,5 +513,37 @@ describe('shutdownTelemetry', () => {
     const refused = new Error('collector refused')
     registerHandle(createHandle(() => Promise.reject(refused)))
     expect(await settledWithin(shutdownTelemetry())).toStrictEqual({ rejected: refused })
+  })
+})
+
+describe('a global binding replaced after the library loaded', () => {
+  it('flushes with the timers read at load, not with a setTimeout or clearTimeout assigned since', async () => {
+    // Scenario: code that runs after the load assigns over the timer bindings; the deadline of a flush is
+    // still armed and cleared by the timers the library read when it loaded, so the replacements never run.
+    const replaced = jest.fn(() => {
+      throw new Error('a replaced timer ran')
+    })
+    const outcome = await withGlobal('setTimeout', replaced, () =>
+      withGlobal('clearTimeout', replaced, () =>
+        settledWithin(createHandle(() => Promise.resolve()).shutdown())
+      )
+    )
+    expect(outcome).toStrictEqual({ fulfilled: undefined })
+    expect(replaced).not.toHaveBeenCalled()
+  })
+
+  it('keeps the store it found at load after the globalThis binding is replaced', async () => {
+    // Scenario: `globalThis` is a writable binding; once it is assigned over, the stop mark, the cleared
+    // registration and the check of the mark still use the global object the library found at load.
+    const handle = createHandle(() => Promise.resolve())
+    registerHandle(handle)
+    const seen = await withGlobal('globalThis', Object.create(null), async () => {
+      await handle.shutdown()
+      return { stopped: hasStopped(), current: currentHandle() }
+    })
+    expect(seen).toStrictEqual({ stopped: true, current: undefined })
+    expect(hasStopped()).toBe(true)
+    await withGlobal('globalThis', Object.create(null), () => clearHandle())
+    expect(hasStopped()).toBe(false)
   })
 })
