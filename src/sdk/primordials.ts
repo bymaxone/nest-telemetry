@@ -63,8 +63,23 @@ export const isProxy = types.isProxy
 /** `util.types.isRegExp`. */
 export const isRegExp = types.isRegExp
 
-/** `Error`, for the result of a dropped batch. */
+/** `Error`, for the result of a dropped batch and every error the library builds after it loaded. */
 export const ErrorClass = Error
+
+/** The global object, where the handle, the warning sink and the export failure count live. */
+export const globalObject = globalThis
+
+/** `setTimeout`, for the shutdown deadline. */
+export const startTimer = setTimeout
+
+/** `clearTimeout`, for the shutdown deadline. */
+export const stopTimer = clearTimeout
+
+/** `Proxy`, the constructor. */
+export const NativeProxy = Proxy
+
+/** `Math.max`. */
+export const max = Math.max
 
 /** The root prototype that the guard compares, as it was when this module loaded. */
 export const rootPrototype = Object.prototype

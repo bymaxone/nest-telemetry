@@ -57,7 +57,7 @@ export async function bootFromEnvironment(
   if (handle.enabled) {
     process.once('beforeExit', () => {
       // Settled, not awaited for its value: a failed flush on exit has nowhere useful to go.
-      void Promise.allSettled([handle.shutdown()])
+      void NativePromise.allSettled([handle.shutdown()])
     })
   }
   return handle

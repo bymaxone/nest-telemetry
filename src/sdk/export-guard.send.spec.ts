@@ -60,6 +60,27 @@ function awaitedWhileConstructorThrows<T>(promise: Promise<T>): Promise<T> {
   })
 }
 
+/** How a promise settled within a bound of real time, or that it had not settled by then. */
+type Outcome = { fulfilled: unknown } | { rejected: unknown } | { pendingAfterMs: number }
+
+/**
+ * Settles with how `promise` settled, or with how long it waited when it had not settled by then,
+ * so a send that never settles fails an assertion quickly instead of the test timeout.
+ */
+function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
+  return new Promise<Outcome>((resolve) => {
+    const timer = setTimeout(() => resolve({ pendingAfterMs: ms }), ms)
+    const done = (outcome: Outcome): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    promise.then(
+      (value: unknown) => done({ fulfilled: value }),
+      (reason: unknown) => done({ rejected: reason })
+    )
+  })
+}
+
 beforeEach(() => {
   polluted.mockReset()
   polluted.mockReturnValue(0)
@@ -99,16 +120,19 @@ function exporterSending(
 describe('the settling of a guarded send', () => {
   it('rejects, with the reason, when the send throws before it returns a promise', async () => {
     // Scenario: a send that throws synchronously becomes a rejected attempt carrying the original reason.
+    const failure = new Error('send failed')
     const guarded = exporterSending(() => {
-      throw new Error('send failed')
+      throw failure
     })
-    await expect(guarded.send('data', 1)).rejects.toThrow('send failed')
+    expect(await settledWithin(guarded.send('data', 1))).toStrictEqual({ rejected: failure })
   })
 
   it('resolves with an answer that is not a promise, as it is', async () => {
     // Scenario: a transport that answers with a plain result is passed through unchanged.
     const guarded = exporterSending(() => ({ status: 'success' }))
-    await expect(guarded.send('data', 1)).resolves.toEqual({ status: 'success' })
+    expect(await settledWithin(guarded.send('data', 1))).toStrictEqual({
+      fulfilled: { status: 'success' }
+    })
   })
 
   it('refuses with a result that has no prototype, so resolving it reads no then from the root', async () => {

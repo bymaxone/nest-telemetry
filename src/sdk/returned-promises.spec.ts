@@ -12,7 +12,14 @@ import {
   setPendingStart
 } from './handle'
 import { absorbHost, ownConstructor, resolvedPromise } from './native-promise'
-import { DISABLED_HANDLE, startTelemetry } from './start'
+import type { DISABLED_HANDLE as DisabledHandle, startTelemetry as StartTelemetry } from './start'
+
+let DISABLED_HANDLE: typeof DisabledHandle
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ DISABLED_HANDLE, startTelemetry } = await import('./start'))
+})
 
 /**
  * Waits for `promise` the way a native `await` does: the `then` of the engine is applied while

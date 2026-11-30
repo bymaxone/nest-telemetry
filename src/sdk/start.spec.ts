@@ -13,7 +13,7 @@ import {
   setPendingStart,
   shutdownTelemetry
 } from './handle'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 import type { TelemetryOptions } from './types'
 
 const mockSdkInstance = {
@@ -80,6 +80,12 @@ jest.mock('@opentelemetry/resources', () => {
     processDetector: detector('process'),
     serviceInstanceIdDetector: detector('serviceinstance')
   }
+})
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
 })
 
 beforeEach(() => {
@@ -642,19 +648,26 @@ describe('startTelemetry', () => {
   describe('shutdownTimeoutMs', () => {
     it('is handed to the handle, so a hung flush ends at the host deadline', async () => {
       // Scenario: the host's option reaches the flush; the SDK's shutdown never settles here.
+      // The library reads the timers when it loads, so the copy under test loads after they are faked.
       jest.useFakeTimers()
       try {
+        let timedStart: typeof StartTelemetry = startTelemetry
+        await jest.isolateModulesAsync(async () => {
+          ;({ startTelemetry: timedStart } = await import('./start'))
+        })
         jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
         mockSdkInstance.shutdown.mockReturnValue(new Promise<void>(() => undefined))
-        const handle = await startTelemetry({ serviceName: 'api', shutdownTimeoutMs: 300, env: {} })
+        const handle = await timedStart({ serviceName: 'api', shutdownTimeoutMs: 300, env: {} })
         const settled = jest.fn()
         const done = handle.shutdown().then(settled)
         await jest.advanceTimersByTimeAsync(299)
         expect(settled).not.toHaveBeenCalled()
         await jest.advanceTimersByTimeAsync(1)
-        await done
         expect(settled).toHaveBeenCalledTimes(1)
+        await done
       } finally {
+        // A deadline still pending here would end that shutdown after the next test cleared the registry.
+        await jest.runOnlyPendingTimersAsync()
         jest.useRealTimers()
       }
     })

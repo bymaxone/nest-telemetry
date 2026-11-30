@@ -8,6 +8,10 @@ import { join } from 'node:path'
 
 import ts from 'typescript'
 
+// A case parses a whole subpath with the compiler, about 0.9 s at most under load: this keeps them clear of
+// the 2 s that the mutation runner gives a test, which covers no source file.
+jest.setTimeout(15_000)
+
 const ROOT = join(__dirname, '..')
 const README = readFileSync(join(ROOT, 'README.md'), 'utf8')
 const SUBPATHS = ['sdk', 'register', 'nest', 'observability'] as const

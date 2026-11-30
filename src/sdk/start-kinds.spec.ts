@@ -5,7 +5,7 @@
  */
 import { clearHandle, clearPendingStart, currentHandle } from './handle'
 import { MAX_OPTION_ENTRIES, TelemetryOptionError } from './option-kinds'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 import type { TelemetryOptions } from './types'
 
 const mockSdkInstance = {
@@ -45,13 +45,29 @@ jest.mock('@opentelemetry/resources', () => ({
 // A value that must never reach an error message.
 const SECRET = 'hunter2-sentinel'
 
-/** The error a start rejects with. */
-async function refusal(options: unknown): Promise<unknown> {
-  return startTelemetry(options as TelemetryOptions).then(
-    () => undefined,
-    (error: unknown) => error
-  )
+/** What `refusal` answers with when the start has not settled within the bound. */
+const STILL_PENDING = Symbol('the start had not settled within the bound')
+
+/**
+ * The error a start rejects with, `undefined` when it resolves, or `STILL_PENDING` when it has not settled within a
+ * bound of real time, so a start that never settles fails an assertion quickly instead of the test timeout.
+ */
+function refusal(options: unknown, ms = 2000): Promise<unknown> {
+  return new Promise<unknown>((resolve) => {
+    const timer = setTimeout(() => resolve(STILL_PENDING), ms)
+    const done = (outcome: unknown): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    startTelemetry(options as TelemetryOptions).then(() => done(undefined), done)
+  })
 }
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
+})
 
 beforeEach(() => {
   mockSdkInstance.shutdown.mockResolvedValue(undefined)
@@ -284,7 +300,19 @@ describe('startTelemetry reads enabled and env once', () => {
 })
 
 describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', () => {
-  afterEach(() => {
+  let timedStart: typeof StartTelemetry
+
+  beforeEach(async () => {
+    // The library reads the timers when it loads, so the copy under test loads after they are faked.
+    jest.useFakeTimers()
+    await jest.isolateModulesAsync(async () => {
+      ;({ startTelemetry: timedStart } = await import('./start'))
+    })
+  })
+
+  afterEach(async () => {
+    // A deadline still pending here would end that shutdown after the next test cleared the registry.
+    await jest.runOnlyPendingTimersAsync()
     jest.useRealTimers()
   })
 
@@ -295,15 +323,14 @@ describe('startTelemetry keeps the documented fallback for shutdownTimeoutMs', (
       // shutdown with a flush that never ends gives up at 5000 ms and says so.
       const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
       mockSdkInstance.shutdown.mockReturnValue(new Promise<void>(() => undefined))
-      const handle = await startTelemetry({ env: {}, shutdownTimeoutMs: value as number })
+      const handle = await timedStart({ env: {}, shutdownTimeoutMs: value as number })
       emitWarning.mockClear()
-      jest.useFakeTimers()
       const done = handle.shutdown()
       await jest.advanceTimersByTimeAsync(4999)
       expect(emitWarning).not.toHaveBeenCalled()
       await jest.advanceTimersByTimeAsync(1)
-      await done
       expect(String(emitWarning.mock.calls[0]?.[0])).toContain('did not finish within 5000 ms')
+      await done
     }
   )
 })

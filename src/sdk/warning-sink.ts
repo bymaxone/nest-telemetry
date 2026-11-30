@@ -8,7 +8,7 @@
  * process warning.
  */
 import { emitWarning } from './emit-warning'
-import { reflectDelete, reflectGet, reflectSet } from './primordials'
+import { globalObject, reflectDelete, reflectGet, reflectSet } from './primordials'
 
 /** A warning the library reports. */
 export interface TelemetryWarning {
@@ -34,17 +34,17 @@ const SINK_KEY = Symbol.for('@bymax-one/nest-telemetry/warning-sink')
  *   since stays in place.
  */
 export function registerWarningSink(sink: WarningSink): () => void {
-  reflectSet(globalThis, SINK_KEY, sink)
+  reflectSet(globalObject, SINK_KEY, sink)
   return () => {
-    if (reflectGet(globalThis, SINK_KEY) === sink) {
-      reflectDelete(globalThis, SINK_KEY)
+    if (reflectGet(globalObject, SINK_KEY) === sink) {
+      reflectDelete(globalObject, SINK_KEY)
     }
   }
 }
 
 /** Removes whatever sink is registered, for a test harness. */
 export function clearWarningSink(): void {
-  reflectDelete(globalThis, SINK_KEY)
+  reflectDelete(globalObject, SINK_KEY)
 }
 
 /**
@@ -56,7 +56,7 @@ export function clearWarningSink(): void {
  */
 export function reportWarning(warning: TelemetryWarning): void {
   try {
-    const sink = reflectGet(globalThis, SINK_KEY) as WarningSink | undefined
+    const sink = reflectGet(globalObject, SINK_KEY) as WarningSink | undefined
     if (sink?.(warning) === true) {
       return
     }

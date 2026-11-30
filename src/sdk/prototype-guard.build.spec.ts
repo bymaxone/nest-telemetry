@@ -2,8 +2,16 @@
  * @fileoverview Tests when the fresh realm is built, and that a realm that cannot be built counts as polluted.
  * @layer sdk
  */
-import { readBuiltins } from './prototype-guard'
-import type { pollutedNames as PollutedNames } from './prototype-guard'
+import type {
+  pollutedNames as PollutedNames,
+  readBuiltins as ReadBuiltins
+} from './prototype-guard'
+
+let readBuiltins: typeof ReadBuiltins
+
+beforeAll(async () => {
+  ;({ readBuiltins } = await import('./prototype-guard'))
+})
 
 /** Loads a fresh copy of the guard with the vm module replaced by `runInNewContext`, and returns what it needs. */
 function guardWith(runInNewContext: jest.Mock): typeof PollutedNames {

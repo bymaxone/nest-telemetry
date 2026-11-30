@@ -10,7 +10,7 @@ import { join } from 'node:path'
 
 import ts from 'typescript'
 
-import { GUARDED_BUILTINS } from './sdk/prototype-guard'
+import type { GUARDED_BUILTINS as GuardedBuiltins } from './sdk/prototype-guard'
 
 type Entry = {
   count: number
@@ -18,6 +18,13 @@ type Entry = {
   reason?: string
   iterates?: string[]
 }
+
+/** The table of the guard, read once the guard loaded. */
+let GUARDED_BUILTINS: typeof GuardedBuiltins
+
+beforeAll(async () => {
+  ;({ GUARDED_BUILTINS } = await import('./sdk/prototype-guard'))
+})
 
 const ROOT = join(__dirname)
 const INVENTORY = JSON.parse(
