@@ -12,6 +12,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+// Each case runs the script in a child process, about 2 s at most under load: this keeps them clear of the
+// 2 s that the mutation runner gives a test, which covers no source file.
+jest.setTimeout(15_000)
+
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'check-function-length.mjs')
 
 interface Result {

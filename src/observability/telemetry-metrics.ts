@@ -11,6 +11,7 @@ import { Injectable } from '@nestjs/common'
 import { Counter } from 'prom-client'
 
 import { exportFailureCount } from '../sdk/export-failure'
+import { max } from '../sdk/primordials'
 
 /** The name of the counter, stable so an alert can match it. */
 export const SPAN_EXPORT_FAILURES_METRIC = 'bymax_telemetry_span_export_failures_total'
@@ -37,7 +38,7 @@ export class TelemetryMetrics implements IMetricsContributor {
       collect(): void {
         const total = exportFailureCount()
         // A count that went back (only a test harness resets it) adds nothing: a counter cannot fall.
-        this.inc(Math.max(total - published, 0))
+        this.inc(max(total - published, 0))
         published = total
       }
     })

@@ -21,6 +21,18 @@ import {
   TelemetryShutdownHook
 } from './telemetry-shutdown.hook'
 
+/**
+ * `createHandle` from a copy of the handle module loaded after the timers were faked: the library reads the timers
+ * when it loads, so only such a copy runs its deadline on the fake clock.
+ */
+async function timedCreateHandle(): Promise<typeof createHandle> {
+  let loaded = createHandle
+  await jest.isolateModulesAsync(async () => {
+    ;({ createHandle: loaded } = await import('../sdk/handle'))
+  })
+  return loaded
+}
+
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
 const USER_INFO = 'user:hunter2'
 
@@ -258,19 +270,22 @@ describe('the warning route', () => {
     jest.useFakeTimers()
     try {
       const logger = { errorStructured: jest.fn() }
-      registerHandle(createHandle(() => new Promise<void>(() => undefined), 400))
+      const timed = await timedCreateHandle()
+      registerHandle(timed(() => new Promise<void>(() => undefined), 400))
       const hook = new TelemetryShutdownHook(moduleRef(logger))
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()
       await jest.advanceTimersByTimeAsync(400)
-      await done
       expect(logger.errorStructured).toHaveBeenCalledTimes(1)
+      await done
       const [key, error] = logger.errorStructured.mock.calls[0] as [string, Error]
       expect(key).toBe(TELEMETRY_SHUTDOWN_TIMEOUT_KEY)
       expect(error).toBeInstanceOf(Error)
       expect(error.message).toContain('400 ms')
       expect(emitWarning).not.toHaveBeenCalled()
     } finally {
+      // A deadline still pending here would end that shutdown after the next test cleared the registry.
+      await jest.runOnlyPendingTimersAsync()
       jest.useRealTimers()
     }
   })
@@ -413,13 +428,17 @@ describe('an asynchronous structured logger that rejects', () => {
     // Scenario: the deadline passes and the host's logger rejects while the timeout is reported.
     jest.useFakeTimers()
     try {
-      registerHandle(createHandle(() => new Promise<void>(() => undefined), 400))
+      const timed = await timedCreateHandle()
+      registerHandle(timed(() => new Promise<void>(() => undefined), 400))
       const hook = new TelemetryShutdownHook(moduleRef({ errorStructured: rejecting }))
       hook.onModuleInit()
       const done = hook.onApplicationShutdown()
       await jest.advanceTimersByTimeAsync(400)
+      expect(rejecting).toHaveBeenCalledTimes(1)
       await done
     } finally {
+      // A deadline still pending here would end that shutdown after the next test cleared the registry.
+      await jest.runOnlyPendingTimersAsync()
       jest.useRealTimers()
     }
     await settle()

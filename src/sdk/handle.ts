@@ -21,7 +21,9 @@ import {
   NativePromise,
   reflectDelete,
   reflectGet,
-  reflectSet
+  reflectSet,
+  startTimer,
+  stopTimer
 } from './primordials'
 import type { TelemetryHandle } from './types'
 import { reportWarning } from './warning-sink'
@@ -71,13 +73,13 @@ export function currentHandle(): RunningHandle | undefined {
  * @returns `true` once a started SDK has finished shutting down, whether or not its flush failed.
  */
 export function hasStopped(): boolean {
-  return reflectGet(globalThis, STOPPED_KEY) === true
+  return reflectGet(store, STOPPED_KEY) === true
 }
 
 /** Clears the registered handle and the mark that an SDK was shut down, for a test harness. */
 export function clearHandle(): void {
   delete store[HANDLE_KEY]
-  reflectDelete(globalThis, STOPPED_KEY)
+  reflectDelete(store, STOPPED_KEY)
 }
 
 /**
@@ -138,7 +140,7 @@ function beginFlush(
   return ownConstructor(
     new NativePromise<void>((resolve, reject) => {
       const deadline = shutdownDeadline(shutdownTimeoutMs)
-      const timer = setTimeout(() => {
+      const timer = startTimer(() => {
         reportWarning({
           code: 'BYMAX_TELEMETRY_SHUTDOWN_TIMEOUT',
           text: `The telemetry flush did not finish within ${deadline} ms, so shutdown stopped waiting for it. Spans still queued may be lost. Raise shutdownTimeoutMs or check that the collector answers.`,
@@ -149,7 +151,7 @@ function beginFlush(
       }, deadline)
       timer.unref()
       const stopped = (): void => {
-        clearTimeout(timer)
+        stopTimer(timer)
         finish()
       }
       const onValue = (): void => {
@@ -216,9 +218,9 @@ export function createHandle(
     }
     flush ??= beginFlush(stopSdk, shutdownTimeoutMs, () => {
       finished = true
-      reflectSet(globalThis, STOPPED_KEY, true)
+      reflectSet(store, STOPPED_KEY, true)
       if (currentHandle() === handle) {
-        reflectDelete(globalThis, HANDLE_KEY)
+        reflectDelete(store, HANDLE_KEY)
       }
     })
     return flush

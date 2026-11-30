@@ -5,6 +5,24 @@
  */
 import { absorbHost, absorbOwned } from './native-promise'
 
+/** What `handedWithin` settles with when no callback was called within the bound. */
+const NOTHING_HANDED = Symbol('nothing handed within the bound')
+
+/**
+ * Starts a wait with a callback and settles with what the callback received, or with `NOTHING_HANDED` when it was not
+ * called within a bound of real time, so a wait that never calls back fails an assertion quickly instead of the test
+ * timeout.
+ */
+function handedWithin(wait: (hand: (value: unknown) => void) => void, ms = 2000): Promise<unknown> {
+  return new Promise<unknown>((resolve) => {
+    const timer = setTimeout(() => resolve(NOTHING_HANDED), ms)
+    wait((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    })
+  })
+}
+
 /** The two slots of `Promise.prototype` that a wait reads, to put back whatever an attacker did to them. */
 const SLOTS = ['constructor', 'then'] as const
 
@@ -60,8 +78,8 @@ describe('a wait on a promise of a host', () => {
     // `Promise.prototype` and returns its promise; a bare await reads them and a forged `then` answers.
     const host = Promise.resolve('real')
     plantSelfRestoringForgery('forged')
-    const got = await new Promise<unknown>((resolve) => {
-      absorbHost(host, resolve, resolve)
+    const got = await handedWithin((hand) => {
+      absorbHost(host, hand, hand)
     })
     expect(got).toBe('real')
   })
@@ -70,8 +88,8 @@ describe('a wait on a promise of a host', () => {
     // Scenario: the same attacker, on a promise that rejects.
     const host = Promise.reject(new Error('real reason'))
     plantSelfRestoringForgery('forged')
-    const got = await new Promise<unknown>((resolve) => {
-      absorbHost(host, resolve, resolve)
+    const got = await handedWithin((hand) => {
+      absorbHost(host, hand, hand)
     })
     expect(got).toEqual(new Error('real reason'))
   })
@@ -105,12 +123,11 @@ describe('a wait on a promise of a host beside a Symbol.species that throws', ()
     })
     const host = Promise.reject(new Error('real reason'))
     let attached: boolean | undefined
-    let settled: (reason: unknown) => void = () => undefined
-    const reached = new Promise<unknown>((resolve) => {
-      settled = resolve
-    })
+    let reached: Promise<unknown> = Promise.resolve(NOTHING_HANDED)
     try {
-      attached = absorbHost(host, settled, settled)
+      reached = handedWithin((hand) => {
+        attached = absorbHost(host, hand, hand)
+      })
     } finally {
       // Put back before the test yields: the runner calls `then` on what an async test returns.
       Object.defineProperty(Promise, Symbol.species, species)
@@ -133,8 +150,8 @@ describe('a wait on a promise of a host whose constructor the intrinsic check ca
     Object.defineProperty(Promise.prototype, 'constructor', { configurable: true, value: Promise })
     Object.defineProperty(Object.prototype, 'value', { configurable: true, value: Promise })
     try {
-      const got = await new Promise<unknown>((resolve) => {
-        expect(absorbHost(host, resolve, resolve)).toBe(true)
+      const got = await handedWithin((hand) => {
+        expect(absorbHost(host, hand, hand)).toBe(true)
       })
       expect(got).toBe('real')
     } finally {
@@ -171,8 +188,18 @@ describe('a wait on a promise a dependency made', () => {
     // Scenario: a frozen promise cannot be tagged, so the same attacker reaches it; the value is still the real one.
     const owned = Object.freeze(Promise.resolve('real'))
     plantSelfRestoringForgery('forged')
-    const got = await new Promise<unknown>((resolve) => {
-      absorbOwned(owned, resolve, resolve)
+    const got = await handedWithin((hand) => {
+      absorbOwned(owned, hand, hand)
+    })
+    expect(got).toBe('real')
+  })
+
+  it('hands over the value of a promise it can tag, through the native await', async () => {
+    // Scenario: a dependency's ordinary promise takes an own constructor and is awaited natively; the callback gets the
+    // value it settled with.
+    const owned = Promise.resolve('real')
+    const got = await handedWithin((hand) => {
+      absorbOwned(owned, hand, hand)
     })
     expect(got).toBe('real')
   })
@@ -185,8 +212,8 @@ describe('a wait on a promise a dependency made', () => {
         throw new Error('boom')
       }
     })
-    const got = await new Promise<unknown>((resolve) => {
-      absorbOwned(owned, resolve, resolve)
+    const got = await handedWithin((hand) => {
+      absorbOwned(owned, hand, hand)
     })
     expect(got).toMatchObject({ code: 'BYMAX_TELEMETRY_REALM_POLLUTED' })
   })
@@ -210,8 +237,8 @@ describe('a wait on a promise a dependency made', () => {
       value: Promise
     })
     try {
-      const got = await new Promise<unknown>((resolve) => {
-        absorbOwned(owned, resolve, resolve)
+      const got = await handedWithin((hand) => {
+        absorbOwned(owned, hand, hand)
       })
       expect(got).toBe('real')
     } finally {

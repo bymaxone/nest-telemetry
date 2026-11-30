@@ -4,7 +4,7 @@
  * @layer sdk
  */
 import { clearHandle, clearPendingStart } from './handle'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 
 const mockSdkInstance = {
   start: jest.fn<void, []>(),
@@ -38,6 +38,33 @@ jest.mock('@opentelemetry/resources', () => ({
   serviceInstanceIdDetector: {}
 }))
 
+/** How a promise settled within a bound of real time, or that it had not settled by then. */
+type Outcome = { fulfilled: unknown } | { rejected: unknown } | { pendingAfterMs: number }
+
+/**
+ * Settles with how `promise` settled, or with how long it waited when it had not settled by then,
+ * so a start that never settles fails an assertion quickly instead of the test timeout.
+ */
+function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
+  return new Promise<Outcome>((resolve) => {
+    const timer = setTimeout(() => resolve({ pendingAfterMs: ms }), ms)
+    const done = (outcome: Outcome): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    promise.then(
+      (value: unknown) => done({ fulfilled: value }),
+      (reason: unknown) => done({ rejected: reason })
+    )
+  })
+}
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
+})
+
 beforeEach(() => {
   mockNodeSdk.mockClear()
   mockSdkInstance.shutdown.mockResolvedValue(undefined)
@@ -59,8 +86,9 @@ describe('the packages a start takes', () => {
     Promise.all = (() =>
       Promise.resolve([{ NodeSDK: forged }, {}, {}, {}, {}])) as unknown as typeof Promise.all
     try {
-      const handle = await startTelemetry({ env: {} })
-      expect(handle.enabled).toBe(true)
+      expect(await settledWithin(startTelemetry({ env: {} }))).toMatchObject({
+        fulfilled: { enabled: true }
+      })
       expect(forged).not.toHaveBeenCalled()
       expect(mockNodeSdk).toHaveBeenCalledTimes(1)
     } finally {
@@ -79,7 +107,9 @@ describe('the packages a start takes', () => {
       throw new Error('second missing')
     })
     const { startTelemetry: fresh } = await import('./start')
-    await expect(fresh({ env: {} })).rejects.toThrow(/first missing|second missing/)
+    expect(await settledWithin(fresh({ env: {} }))).toMatchObject({
+      rejected: { message: expect.stringMatching(/first missing|second missing/) }
+    })
     jest.dontMock('@opentelemetry/sdk-trace')
     jest.dontMock('@opentelemetry/resources')
   })
@@ -90,8 +120,9 @@ describe('the packages a start takes', () => {
     const original = Promise.resolve
     Promise.resolve = (() => ({ then: (): {} => ({}) })) as unknown as typeof Promise.resolve
     try {
-      const handle = await startTelemetry({ env: {} })
-      expect(handle.enabled).toBe(false)
+      expect(await settledWithin(startTelemetry({ env: {} }))).toMatchObject({
+        fulfilled: { enabled: false }
+      })
       expect(mockNodeSdk).not.toHaveBeenCalled()
     } finally {
       Promise.resolve = original
@@ -109,8 +140,7 @@ describe('the packages a start takes', () => {
       writable: true
     })
     try {
-      const handle = await pending
-      expect(handle.enabled).toBe(false)
+      expect(await settledWithin(pending)).toMatchObject({ fulfilled: { enabled: false } })
       expect(mockNodeSdk).not.toHaveBeenCalled()
     } finally {
       delete (Object.prototype as unknown as Record<string, unknown>)['plantedWhileLoading']
@@ -129,8 +159,9 @@ describe('the packages a start takes', () => {
       })
     })
     try {
-      const handle = await startTelemetry({ env: {} })
-      expect(handle.enabled).toBe(false)
+      expect(await settledWithin(startTelemetry({ env: {} }))).toMatchObject({
+        fulfilled: { enabled: false }
+      })
       await new Promise((resolve) => setImmediate(resolve))
       expect(mockSdkInstance.shutdown).toHaveBeenCalledTimes(1)
     } finally {

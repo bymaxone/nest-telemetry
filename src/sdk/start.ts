@@ -52,7 +52,7 @@ import {
   resolvedPromise,
   unconsumable
 } from './native-promise'
-import { assign, create, freeze, isPromise, NativePromise } from './primordials'
+import { assign, create, ErrorClass, freeze, isPromise, NativePromise } from './primordials'
 import { pollutedNames } from './prototype-guard'
 import { createUrlQueryRedactor } from './redaction'
 import { selectResourceDetectors } from './resource-detectors'
@@ -205,7 +205,7 @@ function proceed(
       type: 'Warning',
       code: 'BYMAX_TELEMETRY_RESTART_UNSUPPORTED'
     })
-    throw new Error(RESTART_MESSAGE)
+    throw new ErrorClass(RESTART_MESSAGE)
   }
   if (refusesPollution()) {
     resolve(DISABLED_HANDLE)
