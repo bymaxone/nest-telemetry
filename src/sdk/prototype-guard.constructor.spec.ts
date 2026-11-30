@@ -3,8 +3,16 @@
  * own: the link from the constructor back to the prototype, and the text of the constructor.
  * @layer sdk
  */
-import { readBuiltins } from './prototype-guard'
-import type { pollutedNames as PollutedNames } from './prototype-guard'
+import type {
+  pollutedNames as PollutedNames,
+  readBuiltins as ReadBuiltins
+} from './prototype-guard'
+
+let readBuiltins: typeof ReadBuiltins
+
+beforeAll(async () => {
+  ;({ readBuiltins } = await import('./prototype-guard'))
+})
 
 /** What the fresh realm would answer: this realm's own descriptors, so every comparison is clean. */
 const real = (promiseSource: string): object => ({

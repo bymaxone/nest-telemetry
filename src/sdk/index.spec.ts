@@ -3,11 +3,16 @@
  * implementations.
  * @layer sdk
  */
-import * as entry from './index'
-
+import type * as Entry from './index'
 import type { TelemetryOptionError } from './index'
 
 describe('sdk entry point', () => {
+  let entry: typeof Entry
+
+  beforeAll(async () => {
+    entry = await import('./index')
+  })
+
   it('exposes exactly the public runtime API', () => {
     // Scenario: the barrel is loaded the way a consumer loads it; its export list is the public
     // surface of this subpath, so an added or dropped name must change this test.

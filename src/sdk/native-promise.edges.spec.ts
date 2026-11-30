@@ -5,6 +5,24 @@
  */
 import { absorbHost, unconsumable } from './native-promise'
 
+/** What `handedWithin` settles with when no callback was called within the bound. */
+const NOTHING_HANDED = Symbol('nothing handed within the bound')
+
+/**
+ * Starts a wait with a callback and settles with what the callback received, or with `NOTHING_HANDED` when it was not
+ * called within a bound of real time, so a wait that never calls back fails an assertion quickly instead of the test
+ * timeout.
+ */
+function handedWithin(wait: (hand: (value: unknown) => void) => void, ms = 2000): Promise<unknown> {
+  return new Promise<unknown>((resolve) => {
+    const timer = setTimeout(() => resolve(NOTHING_HANDED), ms)
+    wait((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    })
+  })
+}
+
 describe('a wait on a promise whose prototype is not the engine one', () => {
   it('attaches through the captured then, so a then the promise holds is not called', async () => {
     // Scenario: a promise of a subclass has no own constructor and a prototype that is not Promise.prototype, so a bare
@@ -14,8 +32,8 @@ describe('a wait on a promise whose prototype is not the engine one', () => {
     const host = Derived.resolve('real')
     const planted = jest.fn()
     Object.defineProperty(host, 'then', { value: planted, configurable: true })
-    const got = await new Promise<unknown>((resolve) => {
-      expect(absorbHost(host, resolve, resolve)).toBe(true)
+    const got = await handedWithin((hand) => {
+      expect(absorbHost(host, hand, hand)).toBe(true)
     })
     expect(got).toBe('real')
     expect(planted).not.toHaveBeenCalled()

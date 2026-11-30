@@ -5,14 +5,24 @@
  */
 import { register } from 'node:module'
 
-import { ESM_HOOK_SPECIFIER, bootFromEnvironment } from './boot'
-import type { BootDependencies } from './boot'
+import type {
+  BootDependencies,
+  ESM_HOOK_SPECIFIER as EsmHookSpecifier,
+  bootFromEnvironment as BootFromEnvironment
+} from './boot'
 import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
 
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
 const USER_INFO = 'user:hunter2'
 
 jest.mock('node:module', () => ({ register: jest.fn() }))
+
+let ESM_HOOK_SPECIFIER: typeof EsmHookSpecifier
+let bootFromEnvironment: typeof BootFromEnvironment
+
+beforeAll(async () => {
+  ;({ ESM_HOOK_SPECIFIER, bootFromEnvironment } = await import('./boot'))
+})
 
 const PARENT = 'file:///app/node_modules/@bymax-one/nest-telemetry/dist/register/index.mjs'
 
@@ -32,6 +42,27 @@ function dependencies(started: TelemetryHandle): {
     Promise.resolve(started)
   )
   return { deps: { registerHook, start }, registerHook, start }
+}
+
+/** How a promise settled within a bound of real time, or that it had not settled by then. */
+type Outcome = { fulfilled: unknown } | { rejected: unknown } | { pendingAfterMs: number }
+
+/**
+ * Settles with how `promise` settled, or with how long it waited when it had not settled by then,
+ * so a boot that never settles fails an assertion quickly instead of the test timeout.
+ */
+function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
+  return new Promise<Outcome>((resolve) => {
+    const timer = setTimeout(() => resolve({ pendingAfterMs: ms }), ms)
+    const done = (outcome: Outcome): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    promise.then(
+      (value: unknown) => done({ fulfilled: value }),
+      (reason: unknown) => done({ rejected: reason })
+    )
+  })
 }
 
 describe('ESM_HOOK_SPECIFIER', () => {
@@ -78,7 +109,7 @@ describe('bootFromEnvironment', () => {
     // the application imports anything, so it comes first.
     const order: string[] = []
     const started = handle(true)
-    const result = await bootFromEnvironment(PARENT, {
+    const booting = bootFromEnvironment(PARENT, {
       env: {},
       registerHook: () => {
         order.push('hook')
@@ -89,7 +120,7 @@ describe('bootFromEnvironment', () => {
       }
     })
     expect(order).toEqual(['hook', 'start'])
-    expect(result).toBe(started)
+    expect(await settledWithin(booting)).toStrictEqual({ fulfilled: started })
   })
 
   it('resolves the hook from the preload file', async () => {

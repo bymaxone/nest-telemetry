@@ -5,7 +5,7 @@
  */
 import { clearHandle, clearPendingStart, currentHandle } from './handle'
 import { MAX_OPTION_ENTRIES, TelemetryOptionError } from './option-kinds'
-import { startTelemetry } from './start'
+import type { startTelemetry as StartTelemetry } from './start'
 import type { TelemetryOptions } from './types'
 
 const mockSdkInstance = {
@@ -45,13 +45,29 @@ jest.mock('@opentelemetry/resources', () => ({
 // A value that must never reach an error message.
 const SECRET = 'hunter2-sentinel'
 
-/** The error a start rejects with. */
-async function refusal(options: unknown): Promise<unknown> {
-  return startTelemetry(options as TelemetryOptions).then(
-    () => undefined,
-    (error: unknown) => error
-  )
+/** What `refusal` answers with when the start has not settled within the bound. */
+const STILL_PENDING = Symbol('the start had not settled within the bound')
+
+/**
+ * The error a start rejects with, `undefined` when it resolves, or `STILL_PENDING` when it has not settled within a
+ * bound of real time, so a start that never settles fails an assertion quickly instead of the test timeout.
+ */
+function refusal(options: unknown, ms = 2000): Promise<unknown> {
+  return new Promise<unknown>((resolve) => {
+    const timer = setTimeout(() => resolve(STILL_PENDING), ms)
+    const done = (outcome: unknown): void => {
+      clearTimeout(timer)
+      resolve(outcome)
+    }
+    startTelemetry(options as TelemetryOptions).then(() => done(undefined), done)
+  })
 }
+
+let startTelemetry: typeof StartTelemetry
+
+beforeAll(async () => {
+  ;({ startTelemetry } = await import('./start'))
+})
 
 beforeEach(() => {
   mockSdkInstance.shutdown.mockResolvedValue(undefined)

@@ -40,6 +40,31 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
+/** How a promise settled within a bound of real time, or that it had not settled by then. */
+type Outcome = { fulfilled: unknown } | { rejected: unknown } | { pendingAfterMs: number }
+
+// Read when the spec loads, so a case that fakes the timers does not move the bound.
+const boundTimer = setTimeout
+const clearBound = clearTimeout
+
+/**
+ * Settles with how `promise` settled, or with how long it waited when it had not settled by then,
+ * so a shutdown that never settles fails an assertion quickly instead of the test timeout.
+ */
+function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
+  return new Promise<Outcome>((resolve) => {
+    const timer = boundTimer(() => resolve({ pendingAfterMs: ms }), ms)
+    const done = (outcome: Outcome): void => {
+      clearBound(timer)
+      resolve(outcome)
+    }
+    promise.then(
+      (value: unknown) => done({ fulfilled: value }),
+      (reason: unknown) => done({ rejected: reason })
+    )
+  })
+}
+
 afterEach(() => {
   clearHandle()
   clearPendingStart()
@@ -118,7 +143,7 @@ describe('createHandle', () => {
     // Scenario: a repeated signal makes a second shutdown after the first settled.
     const stop = jest.fn(() => Promise.resolve())
     const handle = createHandle(stop)
-    await handle.shutdown()
+    expect(await settledWithin(handle.shutdown())).toStrictEqual({ fulfilled: undefined })
     await handle.shutdown()
     expect(stop).toHaveBeenCalledTimes(1)
     expect(handle.stopping).toBe(false)
@@ -171,9 +196,10 @@ describe('createHandle', () => {
 
   it('clears its registration even when the flush fails', async () => {
     // Scenario: a failed flush must not leave a dead handle registered.
-    const handle = createHandle(() => Promise.reject(new Error('refused')))
+    const refused = new Error('refused')
+    const handle = createHandle(() => Promise.reject(refused))
     registerHandle(handle)
-    await expect(handle.shutdown()).rejects.toThrow('refused')
+    expect(await settledWithin(handle.shutdown())).toStrictEqual({ rejected: refused })
     expect(currentHandle()).toBeUndefined()
   })
 
@@ -408,14 +434,14 @@ describe('hasStopped', () => {
 describe('shutdownTelemetry', () => {
   it('resolves without effect when nothing is registered', async () => {
     // Scenario: tracing disabled, so the application's shutdown hook is a no-op.
-    await expect(shutdownTelemetry()).resolves.toBeUndefined()
+    expect(await settledWithin(shutdownTelemetry())).toStrictEqual({ fulfilled: undefined })
   })
 
   it('shuts the registered handle down', async () => {
     // Scenario: the application drains the SDK the preload started.
     const stop = jest.fn(() => Promise.resolve())
     registerHandle(createHandle(stop))
-    await shutdownTelemetry()
+    expect(await settledWithin(shutdownTelemetry())).toStrictEqual({ fulfilled: undefined })
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
@@ -441,7 +467,8 @@ describe('shutdownTelemetry', () => {
   it('propagates a failed shutdown to the caller', async () => {
     // Scenario: the caller (the Nest hook) decides what a refused flush means; the library does
     // not swallow it.
-    registerHandle(createHandle(() => Promise.reject(new Error('collector refused'))))
-    await expect(shutdownTelemetry()).rejects.toThrow('collector refused')
+    const refused = new Error('collector refused')
+    registerHandle(createHandle(() => Promise.reject(refused)))
+    expect(await settledWithin(shutdownTelemetry())).toStrictEqual({ rejected: refused })
   })
 })
