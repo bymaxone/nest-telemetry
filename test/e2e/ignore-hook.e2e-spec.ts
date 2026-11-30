@@ -3,9 +3,6 @@
  * in a real process, and on the hook the instrumentation is configured with.
  * @layer e2e
  */
-import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
-
 import { buildInstrumentationConfig } from '../../src/sdk/assembly'
 
 import { bundleSdk, runInRealProcess } from './fixtures/real-process'
@@ -16,7 +13,10 @@ const HTTP = '@opentelemetry/instrumentation-http'
 
 /**
  * Starts the SDK with the hook named by `HOOK`, serves two requests and prints what was exported.
- * The collector listens in the same process, on the port the endpoint names.
+ * The port the endpoint names is bound before the SDK starts and stays bound: the collector takes over
+ * that listening socket, so no other process can take the port in between. The collector is created
+ * after the start because `node:http` loaded before it is not instrumented, and no server span would
+ * be recorded.
  */
 const SCRIPT = `
 const hooks = {
@@ -29,8 +29,9 @@ const codes = []
 process.on('warning', (warning) => codes.push(warning.code))
 const bodies = []
 async function main() {
-  const port = Number(process.env.PORT)
-  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:' + port
+  const reserved = require('node:net').createServer()
+  await new Promise((resolve) => reserved.listen(0, '127.0.0.1', resolve))
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:' + reserved.address().port
   const { startTelemetry } = require(process.env.BUNDLE)
   const handle = await startTelemetry({ serviceName: 'e2e', ignoreIncomingRequest: hooks[process.env.HOOK] })
   const http = require('node:http')
@@ -42,7 +43,7 @@ async function main() {
       res.end('{}')
     })
   })
-  await new Promise((resolve) => collector.listen(port, '127.0.0.1', resolve))
+  await new Promise((resolve) => collector.listen(reserved, resolve))
   const app = http.createServer((req, res) => res.end('ok'))
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve))
   const statuses = []
@@ -66,15 +67,6 @@ async function main() {
 }
 main()
 `
-
-/** A loopback port that was free a moment ago, for the collector the child starts. */
-async function freePort(): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address() as AddressInfo
-  await new Promise<void>((resolve) => server.close(() => resolve()))
-  return port
-}
 
 /** The warnings with the code of this suite among the process warnings emitted so far. */
 function reports(emitWarning: jest.SpyInstance): unknown[][] {
@@ -166,12 +158,7 @@ describe('an ignoreIncomingRequest on real requests', () => {
     async (hook, serverSpans, warnings) => {
       // Scenario: an unhandled rejection of the hook would end the process, and a promise taken
       // for `true` would drop every server span.
-      const port = await freePort()
-      const child = await runInRealProcess(
-        SCRIPT,
-        { BUNDLE: bundle.file, HOOK: hook, PORT: String(port) },
-        20_000
-      )
+      const child = await runInRealProcess(SCRIPT, { BUNDLE: bundle.file, HOOK: hook }, 20_000)
       expect(child.code).toBe(0)
       expect(JSON.parse(child.lines.at(-1) ?? '{}')).toEqual({
         statuses: [200, 200],

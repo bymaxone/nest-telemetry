@@ -11,12 +11,16 @@ import { basename, join } from 'node:path'
 /** The root of this repository, from which the bundler and the peers resolve. */
 const ROOT = join(__dirname, '..', '..', '..')
 
-/** What a child process printed on its standard output, and how it ended. */
+/** What a child process printed, and how it ended. */
 export interface ChildResult {
   /** The lines the child wrote to its standard output. */
   readonly lines: string[]
+  /** What the child wrote to its standard error. */
+  readonly stderr: string
   /** The exit code, or `null` when the child was stopped. */
   readonly code: number | null
+  /** The signal that stopped the child, or `null` when it exited. */
+  readonly signal: NodeJS.Signals | null
 }
 
 /** A bundle of the SDK entry, built from the source for the child processes of one suite. */
@@ -71,7 +75,8 @@ export function bundleSdk(entry = 'src/sdk/index.ts'): SdkBundle {
  * @param script - The CommonJS source; it can `require` the bundle through `process.env.BUNDLE`.
  * @param environment - The own variables of the child.
  * @param timeoutMs - How long the child may run.
- * @returns What the child printed.
+ * @returns What the child printed, and how it ended. A child that does not exit with 0 also has its
+ * exit code, signal and standard error printed, so a failure shows why the child ended.
  */
 export function runInRealProcess(
   script: string,
@@ -88,14 +93,23 @@ export function runInRealProcess(
       }
     })
     let text = ''
+    let stderr = ''
     child.stdout.on('data', (chunk: Buffer) => {
       text += chunk.toString('utf8')
     })
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
     child.on('error', reject)
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       clearTimeout(timer)
-      resolve({ lines: text.split('\n').filter((line) => line !== ''), code })
+      if (code !== 0) {
+        process.stderr.write(
+          `real process ended with code ${String(code)}, signal ${String(signal)}; stderr:\n${stderr}\n`
+        )
+      }
+      resolve({ lines: text.split('\n').filter((line) => line !== ''), stderr, code, signal })
     })
   })
 }
