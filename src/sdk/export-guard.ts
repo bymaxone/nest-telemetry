@@ -229,7 +229,7 @@ function armTransport(exporter: unknown): void {
     const name = PROVIDERS[at] as (typeof PROVIDERS)[number]
     const provider = own(parameters, name)
     if (typeof provider !== 'function') continue
-    // Named `value`, the name the function had when written inside the descriptor.
+    // The wrapper's `name` is `value`, the name of this binding.
     const value = function (this: unknown, ...args: unknown[]): unknown {
       if (pollutedNames() > 0) throw dropped()
       return refuseIfPolluted(apply(provider, this, args))
@@ -258,7 +258,7 @@ export function guardExports(exporter: object): void {
     return
   }
   const original = base.export
-  // Named `value`, the name the function had when written inside the descriptor.
+  // The wrapper's `name` is `value`, the name of this binding.
   const value = function (
     this: unknown,
     items: unknown,

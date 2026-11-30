@@ -206,7 +206,7 @@ export function createHandle(
     stopping: boolean
     shutdown: () => Promise<void>
   }
-  // Named `get`, the name the getter had when written inside the descriptor.
+  // The getter's `name` is `get`, the name of this binding.
   const get = (): boolean => flush !== undefined && !finished
   defineProperty(handle, 'stopping', {
     __proto__: null,
