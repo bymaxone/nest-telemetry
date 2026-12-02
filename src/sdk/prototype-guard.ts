@@ -189,10 +189,10 @@ const loadedRows = describeAll(readBuiltins())
 let pristine: Pristine | undefined = build()
 
 /** The flags of a descriptor that make a name easier to change. */
-const FLAGS = ['writable', 'configurable'] as const
+export const FLAGS = ['writable', 'configurable'] as const
 
 /** The fields of a descriptor that hold what the name is. */
-const CONTENT = ['value', 'get', 'set'] as const
+export const CONTENT = ['value', 'get', 'set'] as const
 
 /**
  * A field of a descriptor, as its own property only: a descriptor of this realm inherits from the prototype

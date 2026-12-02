@@ -51,7 +51,7 @@ function dropped(): Error {
 }
 
 /** The providers of a transport that a request reads, after the transport loaded what it needs and before it sends. */
-const PROVIDERS = ['headers', 'metadata', 'credentials'] as const
+export const PROVIDERS = ['headers', 'metadata', 'credentials'] as const
 
 /** What the guard needs of a transport: the method that makes one attempt, and the settings it reads. */
 interface Transport {
