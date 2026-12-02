@@ -256,13 +256,13 @@ function loadPackages(
   done: (packages: LoadedPackages | undefined) => void,
   fail: (reason: unknown) => void
 ): void {
-  const imports = [
+  const imports: readonly Promise<unknown>[] = [
     import('@opentelemetry/sdk-node'),
     import('@opentelemetry/sdk-trace'),
     import('@opentelemetry/auto-instrumentations-node'),
     import('@opentelemetry/exporter-trace-otlp-http'),
     import('@opentelemetry/resources')
-  ] as const
+  ]
   const modules = create(null) as Record<number, unknown>
   let waiting = imports.length
   let over = false

@@ -19,6 +19,7 @@ import {
   freeze,
   isFiniteNumber,
   NativePromise,
+  type NullPrototypeDescriptor,
   reflectDelete,
   reflectGet,
   reflectSet,
@@ -208,11 +209,8 @@ export function createHandle(
   }
   // The getter's `name` is `get`, the name of this binding.
   const get = (): boolean => flush !== undefined && !finished
-  defineProperty(handle, 'stopping', {
-    __proto__: null,
-    enumerable: true,
-    get
-  } as PropertyDescriptor)
+  const stopping: NullPrototypeDescriptor = { __proto__: null, enumerable: true, get }
+  defineProperty(handle, 'stopping', stopping)
   handle.enabled = true
   handle.shutdown = (): Promise<void> => {
     if (finished) {

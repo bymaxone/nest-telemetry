@@ -90,8 +90,10 @@ const PRISTINE_SOURCE =
   `objects: ${EXPRESSION} })`
 
 /** The prototypes of the iterators of an array and of a set, read when this module loads: no name reaches them. */
-const ARRAY_ITERATOR = getPrototypeOf([][Symbol.iterator]()) as object
-const SET_ITERATOR = getPrototypeOf(new Set()[Symbol.iterator]()) as object
+const arrayIterator = [][Symbol.iterator]()
+const setIterator = new Set()[Symbol.iterator]()
+const ARRAY_ITERATOR = getPrototypeOf(arrayIterator) as object
+const SET_ITERATOR = getPrototypeOf(setIterator) as object
 
 /**
  * Reads the guarded objects of this realm, in the order of {@link GUARDED_BUILTINS}, by the names the code that

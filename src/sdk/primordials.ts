@@ -132,7 +132,8 @@ export const NativePromise = promiseConstructor as PromiseConstructor
  * something installs on `Promise.prototype` later is never the one that runs; the guard compares the slot with a
  * fresh realm's, so a `then` planted before the load is counted.
  */
-export const promiseThen = dataValue(promisePrototype, 'then') as Promise<unknown>['then']
+const thenSlot: unknown = dataValue(promisePrototype, 'then')
+export const promiseThen = thenSlot as Promise<unknown>['then']
 
 /** `Object.freeze`, so a handle handed to the host cannot be given a `then` or a replaced `shutdown`. */
 export const freeze = Object.freeze
@@ -190,3 +191,6 @@ export const clockNow = performance.now
 
 /** The `performance` object that {@link clockNow} belongs to, as it was when this module loaded. */
 export const clockOwner = performance
+
+/** A property descriptor written with no prototype, so a field planted on the root prototype is never inherited. */
+export type NullPrototypeDescriptor = PropertyDescriptor & { __proto__: null }

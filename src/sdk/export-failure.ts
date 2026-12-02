@@ -60,7 +60,7 @@ const SUCCESS = 0
 export function warnOnExportFailure<E extends ObservableExporter>(
   exporter: E,
   kind: string,
-  clock: () => number = () => apply(clockNow, clockOwner, []) as number
+  clock: () => number = () => apply(clockNow, clockOwner, [])
 ): E {
   const original = exporter.export
   let lastWarning = -Infinity

@@ -20,7 +20,8 @@ import {
   getPrototypeOf,
   hasOwn,
   isPromise,
-  NativePromise
+  NativePromise,
+  type NullPrototypeDescriptor
 } from './primordials'
 import { pollutedNames } from './prototype-guard'
 
@@ -46,7 +47,8 @@ const DROPPED =
  */
 function dropped(): Error {
   const error = new ErrorClass(DROPPED)
-  defineProperty(error, 'code', { __proto__: null, value: POLLUTED_CODE } as PropertyDescriptor)
+  const code: NullPrototypeDescriptor = { __proto__: null, value: POLLUTED_CODE }
+  defineProperty(error, 'code', code)
   return error
 }
 
@@ -218,13 +220,15 @@ function armTransport(exporter: unknown): void {
   const transport = innermostTransport(exporter)
   if (transport === undefined || hasOwn(transport, ARMED)) return
   const send = transport.send
-  defineProperty(transport, 'send', {
+  const sending: NullPrototypeDescriptor = {
     __proto__: null,
     configurable: true,
     writable: true,
     value: guardedSend(send)
-  } as PropertyDescriptor)
-  const parameters = own(transport, '_parameters') as Record<string, unknown> | undefined
+  }
+  defineProperty(transport, 'send', sending)
+  const slot: unknown = own(transport, '_parameters')
+  const parameters = slot as Record<string, unknown> | undefined
   for (let at = 0; at < PROVIDERS.length; at += 1) {
     const name = PROVIDERS[at] as (typeof PROVIDERS)[number]
     const provider = own(parameters, name)
@@ -234,15 +238,17 @@ function armTransport(exporter: unknown): void {
       if (pollutedNames() > 0) throw dropped()
       return refuseIfPolluted(apply(provider, this, args))
     }
-    defineProperty(parameters, name, {
+    const wrapped: NullPrototypeDescriptor = {
       __proto__: null,
       configurable: true,
       writable: true,
       enumerable: true,
       value
-    } as PropertyDescriptor)
+    }
+    defineProperty(parameters, name, wrapped)
   }
-  defineProperty(transport, ARMED, { __proto__: null, value: true } as PropertyDescriptor)
+  const armed: NullPrototypeDescriptor = { __proto__: null, value: true }
+  defineProperty(transport, ARMED, armed)
 }
 
 /**
@@ -271,11 +277,13 @@ export function guardExports(exporter: object): void {
     armTransport(this)
     apply(original, this, [items, done])
   }
-  defineProperty(base, 'export', {
+  const exporting: NullPrototypeDescriptor = {
     __proto__: null,
     configurable: true,
     writable: true,
     value
-  } as PropertyDescriptor)
-  defineProperty(base, MARK, { __proto__: null, value: true } as PropertyDescriptor)
+  }
+  defineProperty(base, 'export', exporting)
+  const marked: NullPrototypeDescriptor = { __proto__: null, value: true }
+  defineProperty(base, MARK, marked)
 }

@@ -18,6 +18,7 @@ import {
   getOwnPropertyDescriptor,
   getPrototypeOf,
   NativePromise,
+  type NullPrototypeDescriptor,
   promisePrototype,
   promiseThen
 } from './primordials'
@@ -33,10 +34,8 @@ import {
  */
 export function ownConstructor<T>(promise: Promise<T>): Promise<T> {
   try {
-    defineProperty(promise, 'constructor', {
-      __proto__: null,
-      value: NativePromise
-    } as PropertyDescriptor)
+    const own: NullPrototypeDescriptor = { __proto__: null, value: NativePromise }
+    defineProperty(promise, 'constructor', own)
   } catch {
     // A promise that refuses the property keeps its own constructor and is returned as it is.
   }
@@ -176,7 +175,8 @@ export function unconsumable(): Error {
   const error = new ErrorClass(
     'A promise of the host could not be waited for, because its constructor was replaced.'
   )
-  defineProperty(error, 'code', { __proto__: null, value: POLLUTED_CODE } as PropertyDescriptor)
+  const code: NullPrototypeDescriptor = { __proto__: null, value: POLLUTED_CODE }
+  defineProperty(error, 'code', code)
   return error
 }
 
