@@ -15,6 +15,7 @@ import {
   functionPrototype,
   getPrototypeOf,
   hasOwn,
+  keys,
   NativePromise,
   ownKeys,
   promisePrototype,
@@ -90,7 +91,7 @@ const PRISTINE_SOURCE =
   `objects: ${EXPRESSION} })`
 
 /** The prototypes of the iterators of an array and of a set, read when this module loads: no name reaches them. */
-const arrayIterator = [][Symbol.iterator]()
+const arrayIterator = keys(create(null))[Symbol.iterator]()
 const setIterator = new Set()[Symbol.iterator]()
 const ARRAY_ITERATOR = getPrototypeOf(arrayIterator) as object
 const SET_ITERATOR = getPrototypeOf(setIterator) as object
