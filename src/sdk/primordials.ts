@@ -186,7 +186,10 @@ export const NativeSet = Set
 /** `RegExp`, the constructor. */
 export const NativeRegExp = RegExp
 
-/** `performance.now`, called through {@link apply} on {@link clockOwner}. */
+/** `Function.prototype.call`, applied to a built-in so the receiver travels in the argument list. */
+export const callOf = Function.prototype.call
+
+/** `performance.now`, called through {@link callOf} with {@link clockOwner} as the receiver. */
 export const clockNow = performance.now
 
 /** The `performance` object that {@link clockNow} belongs to, as it was when this module loaded. */
