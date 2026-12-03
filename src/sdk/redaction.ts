@@ -22,7 +22,7 @@ const URL_QUERY_ATTRIBUTE = 'url.query'
  * Attributes that carry a whole request target, query included. The stable conventions record
  * `url.full`; the legacy `http.url` and `http.target` appear when a host opts into them.
  */
-const TARGET_ATTRIBUTES = ['url.full', 'http.url', 'http.target'] as const
+export const TARGET_ATTRIBUTES = ['url.full', 'http.url', 'http.target'] as const
 
 /**
  * Query-parameter names redacted from the URL of outgoing requests. Supplying a list to the HTTP

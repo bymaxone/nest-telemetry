@@ -25,14 +25,14 @@ export interface DetectorMap {
  * The attributes that carry the command line of the process. `process.command` is `argv[1]`, which
  * for `node -e code ARG` is the first argument.
  */
-const COMMAND_LINE_ATTRIBUTES = [
+export const COMMAND_LINE_ATTRIBUTES = [
   'process.command_args',
   'process.command_line',
   'process.command'
 ] as const
 
 /** The attribute that carries the machine identifier. */
-const HOST_ID_ATTRIBUTES = ['host.id'] as const
+export const HOST_ID_ATTRIBUTES = ['host.id'] as const
 
 /** What the resource keeps of the two sensitive groups of attributes. */
 export interface ResourceKeeps {

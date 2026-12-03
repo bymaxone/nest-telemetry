@@ -15,6 +15,7 @@ import {
   functionPrototype,
   getPrototypeOf,
   hasOwn,
+  keys,
   NativePromise,
   ownKeys,
   promisePrototype,
@@ -90,8 +91,10 @@ const PRISTINE_SOURCE =
   `objects: ${EXPRESSION} })`
 
 /** The prototypes of the iterators of an array and of a set, read when this module loads: no name reaches them. */
-const ARRAY_ITERATOR = getPrototypeOf([][Symbol.iterator]()) as object
-const SET_ITERATOR = getPrototypeOf(new Set()[Symbol.iterator]()) as object
+const arrayIterator = keys(create(null))[Symbol.iterator]()
+const setIterator = new Set()[Symbol.iterator]()
+const ARRAY_ITERATOR = getPrototypeOf(arrayIterator) as object
+const SET_ITERATOR = getPrototypeOf(setIterator) as object
 
 /**
  * Reads the guarded objects of this realm, in the order of {@link GUARDED_BUILTINS}, by the names the code that
@@ -189,10 +192,10 @@ const loadedRows = describeAll(readBuiltins())
 let pristine: Pristine | undefined = build()
 
 /** The flags of a descriptor that make a name easier to change. */
-const FLAGS = ['writable', 'configurable'] as const
+export const FLAGS = ['writable', 'configurable'] as const
 
 /** The fields of a descriptor that hold what the name is. */
-const CONTENT = ['value', 'get', 'set'] as const
+export const CONTENT = ['value', 'get', 'set'] as const
 
 /**
  * A field of a descriptor, as its own property only: a descriptor of this realm inherits from the prototype

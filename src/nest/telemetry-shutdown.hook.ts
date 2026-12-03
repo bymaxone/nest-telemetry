@@ -207,7 +207,8 @@ export class TelemetryShutdownHook implements OnApplicationShutdown, OnModuleIni
    */
   private structuredLogger(): ITelemetryErrorLogger | undefined {
     try {
-      return this.moduleRef.get(TELEMETRY_LOGGER, { strict: false }) as ITelemetryErrorLogger
+      const found: unknown = this.moduleRef.get(TELEMETRY_LOGGER, { strict: false })
+      return found as ITelemetryErrorLogger
     } catch {
       return undefined
     }

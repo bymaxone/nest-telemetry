@@ -40,13 +40,16 @@ const REDIS_INSTRUMENTATION = '@opentelemetry/instrumentation-redis'
  * wrapped, and the Redis serializer and hooks that its two clients read from a copy of the
  * configuration. Each is an own key that is undefined, so a value the root prototype holds is never found.
  */
-const READ_WHEN_BUILT = Object.assign(Object.create(null), {
-  [HTTP_INSTRUMENTATION]: ['headersToSpanAttributes'],
-  '@opentelemetry/instrumentation-grpc': ['metadataToSpanAttributes'],
-  '@opentelemetry/instrumentation-aws-lambda': ['lambdaHandler', 'lambdaStartTime'],
-  '@opentelemetry/instrumentation-socket.io': ['emitIgnoreEventList', 'onIgnoreEventList'],
-  [REDIS_INSTRUMENTATION]: ['dbStatementSerializer', 'responseHook', 'requireParentSpan']
-}) as Readonly<Record<string, readonly string[]>>
+const READ_WHEN_BUILT: Readonly<Record<string, readonly string[]>> = Object.assign(
+  Object.create(null),
+  {
+    [HTTP_INSTRUMENTATION]: ['headersToSpanAttributes'],
+    '@opentelemetry/instrumentation-grpc': ['metadataToSpanAttributes'],
+    '@opentelemetry/instrumentation-aws-lambda': ['lambdaHandler', 'lambdaStartTime'],
+    '@opentelemetry/instrumentation-socket.io': ['emitIgnoreEventList', 'onIgnoreEventList'],
+    [REDIS_INSTRUMENTATION]: ['dbStatementSerializer', 'responseHook', 'requireParentSpan']
+  }
+)
 const PINO_INSTRUMENTATION = '@opentelemetry/instrumentation-pino'
 const WINSTON_INSTRUMENTATION = '@opentelemetry/instrumentation-winston'
 const BUNYAN_INSTRUMENTATION = '@opentelemetry/instrumentation-bunyan'
@@ -237,17 +240,20 @@ export function settleInstrumentations(instrumentations: unknown): {
   readonly [K in keyof InstrumentationOptions]-?: InstrumentationOptions[K] | undefined
 } {
   const read = requireObject('instrumentations', instrumentations)
-  return {
-    fs: requireBoolean('instrumentations.fs', readOwnOrClass(read, 'fs', 'instrumentations.fs')),
-    sendLogs: requireBoolean(
-      'instrumentations.sendLogs',
-      readOwnOrClass(read, 'sendLogs', 'instrumentations.sendLogs')
-    ),
-    overrides: settleOverrides(
-      'instrumentations.overrides',
-      readOwnOrClass(read, 'overrides', 'instrumentations.overrides')
-    ) as InstrumentationConfigMap | undefined
-  }
+  // Each key is read once, in the order of the result.
+  const fs = requireBoolean(
+    'instrumentations.fs',
+    readOwnOrClass(read, 'fs', 'instrumentations.fs')
+  )
+  const sendLogs = requireBoolean(
+    'instrumentations.sendLogs',
+    readOwnOrClass(read, 'sendLogs', 'instrumentations.sendLogs')
+  )
+  const overrides = settleOverrides(
+    'instrumentations.overrides',
+    readOwnOrClass(read, 'overrides', 'instrumentations.overrides')
+  )
+  return { fs, sendLogs, overrides: overrides as InstrumentationConfigMap | undefined }
 }
 
 /** The start of the name of every instrumentation `getNodeAutoInstrumentations` configures. */
@@ -335,9 +341,10 @@ export function buildInstrumentationConfig(
     ...(isArray(hostParams) ? (hostParams as string[]) : []),
     ...(options.extraRedactedQueryParams ?? [])
   ])
-  merged[HTTP_INSTRUMENTATION] = assign(create(null), merged[HTTP_INSTRUMENTATION], {
+  const withParams: Record<string, unknown> = assign(create(null), merged[HTTP_INSTRUMENTATION], {
     redactedQueryParams
-  }) as Record<string, unknown>
+  })
+  merged[HTTP_INSTRUMENTATION] = withParams
   const ignoreIncomingRequest = options.ignoreIncomingRequest
   if (isPresent(ignoreIncomingRequest)) {
     merged[HTTP_INSTRUMENTATION]['ignoreIncomingRequestHook'] =
@@ -345,9 +352,10 @@ export function buildInstrumentationConfig(
   }
   if (redactRedis) {
     for (const name of [IOREDIS_INSTRUMENTATION, REDIS_INSTRUMENTATION]) {
-      merged[name] = assign(create(null), merged[name], {
+      const redacting: Record<string, unknown> = assign(create(null), merged[name], {
         dbStatementSerializer: serializeRedisCommandName
-      }) as Record<string, unknown>
+      })
+      merged[name] = redacting
     }
   }
   return answerEveryName(merged)

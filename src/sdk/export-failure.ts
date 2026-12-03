@@ -14,7 +14,15 @@
  */
 
 import { codeOf, POLLUTED_CODE } from './error-code'
-import { apply, clockNow, clockOwner, globalObject, reflectGet, reflectSet } from './primordials'
+import {
+  apply,
+  callOf,
+  clockNow,
+  clockOwner,
+  globalObject,
+  reflectGet,
+  reflectSet
+} from './primordials'
 import { reportWarning } from './warning-sink'
 
 /** What an export hands its callback: `code` is 0 for success, anything else is a failure. */
@@ -60,7 +68,7 @@ const SUCCESS = 0
 export function warnOnExportFailure<E extends ObservableExporter>(
   exporter: E,
   kind: string,
-  clock: () => number = () => apply(clockNow, clockOwner, []) as number
+  clock: () => number = () => apply(callOf, clockNow, [clockOwner])
 ): E {
   const original = exporter.export
   let lastWarning = -Infinity
