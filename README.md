@@ -558,7 +558,7 @@ No exports. `node --import @bymax-one/nest-telemetry/register` registers the loa
 By design, the following are out of scope. The attribute names below are the ones the instrumentations recorded as of 2026-11-13; only the mysql2 behaviour has a canary in the proofs, so check the others against the versions you install:
 
 - ❌ **Redact secrets in the URL path** — only the query string is removed. A path such as `/reset/<token>` is exported as it is
-- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.71, measured with mysql2 2.3.3, 3.0.0, 3.9.0 and 3.24.6; a canary in the proofs fails if that stops being true
+- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.71, measured with mysql2 2.3.3, 3.0.0, 3.9.0, 3.24.6 and 3.26.1; a canary in the proofs fails if that stops being true
 - ❌ **Redact exception messages by default** — only the input a `JSON.parse` message quotes is removed. Every other message, the text of database driver errors included, is exported as recorded unless [`redactExceptionText`](#exception-text) is on
 - ❌ **Redact the memcached key** — `db.memcached.key` is recorded on every memcached span
 - ❌ **Redact an SNS phone number** — a publish to a `PhoneNumber` records the number as the destination name
@@ -566,7 +566,7 @@ By design, the following are out of scope. The attribute names below are the one
 - ❌ **Redact gRPC error messages** — `grpc.error_message` is recorded when a call fails
 - ❌ **Stop the OpenAI instrumentation from capturing prompts** — it reads `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` itself, and when that is set, message content is recorded
 - ❌ **Redact span names your own code builds from raw URLs**
-- ❌ **Redact baggage**
+- ❌ **Redact baggage** — with the default propagators an inbound `traceparent` and `baggage` are adopted and forwarded on outgoing requests, so a downstream service must not trust baggage for identity or tenant. `OTEL_PROPAGATORS=tracecontext` stops the baggage
 - ❌ **Redact request and response bodies, or HTTP headers** — they are not captured by default, and they are not redacted if you enable capturing them
 - ❌ **Redact attributes your own code sets**
 - ❌ **Redact log records forwarded through `OTEL_LOGS_EXPORTER`** — the library redacts spans, and a log record is exported as the logger produced it, so redact in the logger. Measured as of 2026-11-13, in a run that is not part of this repository, with `@bymax-one/nest-logger` 1.4.16, which redacts before it hands the record over: a password and a nested token never reached the collector, and the `[REDACTED]` marker did. A plain pino logger with no redaction exported its password
