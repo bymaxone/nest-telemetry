@@ -558,7 +558,7 @@ No exports. `node --import @bymax-one/nest-telemetry/register` registers the loa
 By design, the following are out of scope. The attribute names below are the ones the instrumentations recorded as of 2026-11-13; only the mysql2 behaviour has a canary in the proofs, so check the others against the versions you install:
 
 - ❌ **Redact secrets in the URL path** — only the query string is removed. A path such as `/reset/<token>` is exported as it is
-- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.71, measured with mysql2 2.3.3, 3.0.0, 3.9.0 and 3.24.6; a canary in the proofs fails if that stops being true
+- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.71, measured with mysql2 2.3.3, 3.0.0, 3.9.0, 3.24.6 and 3.26.1; a canary in the proofs fails if that stops being true
 - ❌ **Redact exception messages by default** — only the input a `JSON.parse` message quotes is removed. Every other message, the text of database driver errors included, is exported as recorded unless [`redactExceptionText`](#exception-text) is on
 - ❌ **Redact the memcached key** — `db.memcached.key` is recorded on every memcached span
 - ❌ **Redact an SNS phone number** — a publish to a `PhoneNumber` records the number as the destination name

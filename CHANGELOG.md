@@ -8,6 +8,14 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [1.0.20] - 2026-12-07
+
+### Changed
+
+- Code that sat inside type assertions was moved out of them, where mutation testing can change it. The published
+  JavaScript differs from 1.0.19; the type declarations are identical, and no option or export was added or removed.
+- The README adds `mysql2` 3.26.1 to the versions the SQL statement behaviour was measured with.
+
 ## [1.0.19] - 2026-11-30
 
 ### Changed
@@ -777,6 +785,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.0.20]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.20
 [1.0.19]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.19
 [1.0.18]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.18
 [1.0.17]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.17
