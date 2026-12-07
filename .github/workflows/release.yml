@@ -89,7 +89,7 @@ jobs:
         # always allowed, and the githubapp, actions and blob hosts serve GitHub Actions itself.
         # github.com serves the checkout and the registry serves the install. The hosts after the
         # registry are the ones README.md links to; the link check only notes a host it cannot reach.
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -256,7 +256,7 @@ jobs:
         # always allowed, and the githubapp, actions and blob hosts serve GitHub Actions itself.
         # api.github.com serves the GitHub calls, the Release included; the registry takes the package,
         # and Fulcio and Rekor sign and log its provenance.
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
