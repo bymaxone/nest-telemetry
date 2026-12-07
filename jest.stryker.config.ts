@@ -24,7 +24,7 @@ const config: Config = {
   // Timeout although a bounded test already failed on it. At 2 s they end inside that budget. The
   // slowest test that covers any source file measured 194 ms (start-load.checks.spec.ts, three
   // concurrent runs, load5 8-10), so 2 s is more than 5 times it and no healthy covering test fails
-  // by time. The three slower specs that cover no source file set their own timeout.
+  // by time.
   testTimeout: 2_000,
   // The built-in call scan parses the text of src/**/*.ts. Inside the Stryker sandbox that text
   // is instrumented, so its call counts can never match the inventory. The scan runs no code and
