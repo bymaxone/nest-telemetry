@@ -15,6 +15,8 @@ heading here.
 - Code that sat inside type assertions was moved out of them, where mutation testing can change it. The published
   JavaScript differs from 1.0.19; the type declarations are identical, and no option or export was added or removed.
 - The README adds `mysql2` 3.26.1 to the versions the SQL statement behaviour was measured with.
+- The README says that an inbound `traceparent` and `baggage` are adopted and forwarded, that a downstream service must
+  not trust baggage for identity or tenant, and how to stop forwarding it.
 
 ## [1.0.19] - 2026-11-30
 
