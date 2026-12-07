@@ -33,7 +33,7 @@ const MYSQL_EMAIL = 'alice@example.invalid'
 const MYSQL_STATEMENT = 'SELECT * FROM users WHERE email = ? AND token = ?'
 
 /** The versions of `instrumentation-mysql2` and `mysql2` the claim in the README was measured on. */
-const MEASURED = { instrumentation: [0, 71], mysql2: { from: [2, 3, 3], to: [3, 24, 6] } }
+const MEASURED = { instrumentation: [0, 71], mysql2: { from: [2, 3, 3], to: [3, 26, 1] } }
 
 /** A node-redis application: one EVAL with a planted argument and key, outside any request. */
 const NODE_REDIS_APP = `
@@ -221,7 +221,7 @@ async function runMysql2Proof({ require, run, failures, register }) {
   if (!inRange) {
     failures.push(
       `mysql2 proof: instrumentation-mysql2 ${instrumentation.version} with mysql2 ${driver.version} is outside the measured range ` +
-        '(instrumentation-mysql2 0.71.x with mysql2 2.3.3 to 3.24.6). Measure again whether a bound value reaches ' +
+        '(instrumentation-mysql2 0.71.x with mysql2 2.3.3 to 3.26.1). Measure again whether a bound value reaches ' +
         'db.query.text, then update MEASURED here and the sentence in the README'
     )
     return
