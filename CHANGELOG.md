@@ -30,6 +30,11 @@ This release has breaking changes. It supports the newest platform only.
   `import-in-the-middle` resolves to 3.1.0 or later.
 - The README measures the SQL statement behaviour with `instrumentation-mysql2` 0.72 and `mysql2` up to 3.26.4.
 
+### Fixed
+
+- `sideEffects` names the preload file, so a bundler keeps `import '@bymax-one/nest-telemetry/register'`. The flat
+  `false` of earlier releases let a bundler drop that import.
+
 ### Apply to a derived backend
 
 1. Run on Node.js 26 or later.

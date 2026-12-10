@@ -19,6 +19,7 @@ import { createServer as createTcpServer } from 'node:net'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { runBundleProofs } from './runtime-bundle-proofs.mjs'
 import { runDatabaseProofs } from './runtime-database-proofs.mjs'
 import { runLoggerProofs } from './runtime-logger-proofs.mjs'
 import { runWinstonProofs } from './runtime-winston-proofs.mjs'
@@ -276,6 +277,7 @@ export async function runInstrumentationProofs({ consumerDir, packageName }) {
     await runDatabaseProofs({ consumerDir, packageName, run, failures, redisHellos: redis.hellos })
     await runLoggerProofs({ consumerDir, packageName, run, failures })
     await runWinstonProofs({ consumerDir, packageName, run, failures })
+    await runBundleProofs({ consumerDir, packageName, failures })
 
     const missing = await run(['--import', './no-sync-hooks.mjs', '--import', register, 'app.mjs'])
     if (
