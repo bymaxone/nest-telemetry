@@ -40,8 +40,8 @@ Every `@opentelemetry/*` package is an **optional peer dependency**, and a boot 
 
 | Part                     | Supported                                                     |
 | ------------------------ | ------------------------------------------------------------- |
-| Node.js                  | 24 or newer                                                   |
-| NestJS (`./nest` only)   | 11                                                            |
+| Node.js                  | 26 or newer                                                   |
+| NestJS (`./nest` only)   | 12                                                            |
 | Applications             | CommonJS and native ES modules                                |
 | OpenTelemetry generation | The one in [OpenTelemetry Versions](#-opentelemetry-versions) |
 
@@ -379,7 +379,7 @@ A caret on a `0.x` version allows patch releases only, so each OpenTelemetry min
 | You see                                                               | Look at                                                                                                                                                                                                                                                              |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No spans at all                                                       | `OTEL_SDK_DISABLED`; that the application was started with `--import`; `OTEL_EXPORTER_OTLP_ENDPOINT`; the start warnings.                                                                                                                                            |
-| Spans from a CommonJS app but none from a native-ESM app              | `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`: install `@opentelemetry/instrumentation`.                                                                                                                                                                                    |
+| Spans from a CommonJS app but none from a native-ESM app              | `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`: install `@opentelemetry/instrumentation`, with `import-in-the-middle` 3.1.0 or later.                                                                                                                                        |
 | Spans arrive but carry no service name                                | `BYMAX_TELEMETRY_SERVICE_NAME_MISSING`: set `OTEL_SERVICE_NAME` or the `serviceName` option. A name set only through `OTEL_RESOURCE_ATTRIBUTES` still reaches the spans, unless `OTEL_NODE_RESOURCE_DETECTORS` leaves out both the `env` and the `service` detector. |
 | `BYMAX_TELEMETRY_START_FAILED`                                        | The warning names the error's code and, when the message names one, the OpenTelemetry package, usually a peer that is not installed. It never repeats the message, which can quote configuration.                                                                    |
 | HTTP spans but no Redis spans                                         | `ioredis` commands are traced under an active span only, and the client must be loaded after the preload.                                                                                                                                                            |

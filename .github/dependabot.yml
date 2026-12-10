@@ -72,11 +72,10 @@ updates:
       # in 2.0.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
-      # ESLint 10 breaks the lint gate: eslint-plugin-import accepts eslint up to 9.
       - dependency-name: eslint
         update-types: [version-update:semver-major]
       # `@types/node` majors track the Node release line. `engines` declares
-      # `>=24`, so typechecking against a newer major would let code compile
+      # `>=26`, so typechecking against a newer major would let code compile
       # against APIs absent from the oldest runtime this package claims to
       # support. Raise the floor in `engines` first, then lift this hold.
       - dependency-name: '@types/node'

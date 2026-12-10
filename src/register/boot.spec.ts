@@ -66,7 +66,7 @@ function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
 }
 
 describe('ESM_HOOK_SPECIFIER', () => {
-  it('names the loader hook of the OpenTelemetry instrumentation package', () => {
+  it('names the synchronous loader hook of import-in-the-middle', () => {
     // Scenario: this exact specifier is what lets native ES modules be instrumented, so it is
     // pinned; a typo would silently leave an ESM application without spans.
     expect(ESM_HOOK_SPECIFIER).toBe('import-in-the-middle/register-hooks.mjs')
@@ -189,7 +189,7 @@ describe('bootFromEnvironment', () => {
     expect(start).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
-      'The OpenTelemetry loader hook could not be registered (code UNKNOWN), so native ES modules are not instrumented. Install @opentelemetry/instrumentation to instrument them; CommonJS code is unaffected.',
+      'The OpenTelemetry loader hook could not be registered (code UNKNOWN), so native ES modules are not instrumented. Install @opentelemetry/instrumentation with import-in-the-middle 3.1.0 or later to instrument them; CommonJS code is unaffected.',
       { type: 'Warning', code: 'BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE', detail: '' }
     )
   })

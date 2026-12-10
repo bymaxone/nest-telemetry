@@ -122,7 +122,7 @@ function registerLoaderHook(
     register(ESM_HOOK_SPECIFIER, parentUrl)
   } catch (error) {
     emitWarning(
-      `The OpenTelemetry loader hook could not be registered (${describeFailure(error)}), so native ES modules are not instrumented. Install @opentelemetry/instrumentation to instrument them; CommonJS code is unaffected.`,
+      `The OpenTelemetry loader hook could not be registered (${describeFailure(error)}), so native ES modules are not instrumented. Install @opentelemetry/instrumentation with import-in-the-middle 3.1.0 or later to instrument them; CommonJS code is unaffected.`,
       { type: 'Warning', code: HOOK_WARNING_CODE }
     )
   }
