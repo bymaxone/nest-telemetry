@@ -128,6 +128,20 @@ function writeFixtures(consumerDir, packageName) {
     join(consumerDir, 'app.cjs'),
     `const http = require('node:http')\nconst { Redis } = require('ioredis')\n;(async () => {${APP_BODY}})()\n`
   )
+  // Makes the synchronous hooks unresolvable, as with an `import-in-the-middle` older than 3.1.0.
+  writeFileSync(
+    join(consumerDir, 'no-sync-hooks.mjs'),
+    `import { registerHooks } from 'node:module'
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'import-in-the-middle/register-hooks.mjs') {
+      throw Object.assign(new Error("Cannot find module '" + specifier + "'"), { code: 'MODULE_NOT_FOUND' })
+    }
+    return nextResolve(specifier, context)
+  }
+})
+`
+  )
   // A preload that starts the SDK through the programmatic API and registers no loader hook.
   writeFileSync(
     join(consumerDir, 'no-hook-preload.mjs'),
@@ -262,6 +276,21 @@ export async function runInstrumentationProofs({ consumerDir, packageName }) {
     await runDatabaseProofs({ consumerDir, packageName, run, failures, redisHellos: redis.hellos })
     await runLoggerProofs({ consumerDir, packageName, run, failures })
     await runWinstonProofs({ consumerDir, packageName, run, failures })
+
+    const missing = await run(['--import', './no-sync-hooks.mjs', '--import', register, 'app.mjs'])
+    if (
+      missing.code !== 0 ||
+      !missing.output.includes('BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE') ||
+      missing.body.includes(HTTP_SCOPE)
+    ) {
+      failures.push(
+        `native-ESM app without the synchronous hooks: exited ${missing.code}, and the preload has to warn and export no HTTP span: ${missing.output.trim().slice(0, 300)}`
+      )
+    } else {
+      console.log(
+        '  ✓ native-ESM app without the synchronous hooks: the preload warns and the app runs'
+      )
+    }
 
     // Each control names the span that must be missing, which is what the check can lose without
     // the property it guards. The core `http` module is patched even when the preload loads late,

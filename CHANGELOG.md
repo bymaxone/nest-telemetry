@@ -26,7 +26,8 @@ This release has breaking changes. It supports the newest platform only.
   of this package's own error. `node --import` is unchanged.
 - The preload registers the ES-module loader hook with `module.registerHooks()`, so Node.js 26 prints no `DEP0205`
   deprecation warning. The hook is `register-hooks.mjs` of `import-in-the-middle`, which ships since 3.1.0: with 3.0.x
-  in a lockfile, the start warns `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE` until that package is updated.
+  in a lockfile, the start warns `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`. Refresh the lockfile so that
+  `import-in-the-middle` resolves to 3.1.0 or later.
 - The README measures the SQL statement behaviour with `instrumentation-mysql2` 0.72 and `mysql2` up to 3.26.4.
 
 ### Apply to a derived backend
