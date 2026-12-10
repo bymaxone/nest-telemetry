@@ -45,7 +45,7 @@ Every `@opentelemetry/*` package is an **optional peer dependency**, and a boot 
 | Applications             | CommonJS and native ES modules                                |
 | OpenTelemetry generation | The one in [OpenTelemetry Versions](#-opentelemetry-versions) |
 
-**Native ES modules.** Auto-instrumentation patches CommonJS modules as they load, and native ES modules only through a loader hook. The preload registers that hook, and it needs the optional peer `@opentelemetry/instrumentation`. Without that package, a native-ESM application gets no auto-instrumentation at all; CommonJS code is unaffected, and the start warns (`BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`) so the gap is not silent. Measured on real consumers: an ESM application with the SDK started and no hook exported no HTTP span; with the hook it did.
+**Native ES modules.** Auto-instrumentation patches CommonJS modules as they load, and native ES modules only through a loader hook. The preload registers that hook with `module.registerHooks()`, and it needs the optional peer `@opentelemetry/instrumentation`, whose `import-in-the-middle` has to be 3.1.0 or later. Without that package, a native-ESM application gets no auto-instrumentation at all; CommonJS code is unaffected, and the start warns (`BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`) so the gap is not silent. Measured on real consumers: an ESM application with the SDK started and no hook exported no HTTP span; with the hook it did.
 
 ### Why nest-telemetry?
 

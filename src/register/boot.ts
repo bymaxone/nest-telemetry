@@ -3,7 +3,7 @@
  * mutation-tested; the preload file itself is two lines that call it.
  * @layer register
  */
-import { register } from 'node:module'
+import { createRequire } from 'node:module'
 
 import { emitWarning } from '../sdk/emit-warning'
 import { readTelemetryEnvironment } from '../sdk/environment'
@@ -13,14 +13,22 @@ import { NativePromise } from '../sdk/primordials'
 import { DISABLED_HANDLE, startTelemetry } from '../sdk/start'
 import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
 
-/** The loader hook that lets OpenTelemetry instrument native ES modules. */
-export const ESM_HOOK_SPECIFIER = '@opentelemetry/instrumentation/hook.mjs'
+/**
+ * The loader hook that lets OpenTelemetry instrument native ES modules. It runs on the application
+ * thread, through `module.registerHooks`, and ships since `import-in-the-middle` 3.1.0.
+ */
+export const ESM_HOOK_SPECIFIER = 'import-in-the-middle/register-hooks.mjs'
+
+/** What `ESM_HOOK_SPECIFIER` exports. */
+interface SynchronousHooks {
+  readonly register: () => void
+}
 
 /** What the boot depends on, injectable so a test can drive it without a loader or an SDK. */
 export interface BootDependencies {
   /** The environment to read. Defaults to the process environment. */
   readonly env?: NodeJS.ProcessEnv
-  /** Registers a module loader hook. Defaults to `module.register`. */
+  /** Registers a module loader hook. Defaults to the synchronous hooks of `import-in-the-middle`. */
   readonly registerHook?: (specifier: string, parentUrl: string) => void
   /** Starts the SDK. Defaults to `startTelemetry`. */
   readonly start?: (options: TelemetryOptions) => Promise<TelemetryHandle>
@@ -121,11 +129,14 @@ function registerLoaderHook(
 }
 
 /**
- * The default loader-hook registration: `module.register`.
+ * The default loader-hook registration. The hook is resolved from `@opentelemetry/instrumentation`,
+ * so it is the copy of `import-in-the-middle` the instrumentations subscribe to.
  *
  * @param specifier - The hook module.
- * @param parentUrl - URL the specifier is resolved from.
+ * @param parentUrl - URL `@opentelemetry/instrumentation` is resolved from.
  */
 function registerModuleHook(specifier: string, parentUrl: string): void {
-  register(specifier, parentUrl)
+  const instrumentation = createRequire(parentUrl).resolve('@opentelemetry/instrumentation')
+  const hooks: SynchronousHooks = createRequire(instrumentation)(specifier)
+  hooks.register()
 }

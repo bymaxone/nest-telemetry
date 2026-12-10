@@ -24,7 +24,9 @@ This release has breaking changes. It supports the newest platform only.
   SDK, Nest and observability entries.
 - **Breaking:** requiring `./register`, with `require` or `--require`, throws Node's `ERR_REQUIRE_ASYNC_MODULE` instead
   of this package's own error. `node --import` is unchanged.
-- On Node.js 26 the preload prints Node's `DEP0205` deprecation warning for `module.register()`.
+- The preload registers the ES-module loader hook with `module.registerHooks()`, so Node.js 26 prints no `DEP0205`
+  deprecation warning. The hook is `register-hooks.mjs` of `import-in-the-middle`, which ships since 3.1.0: with 3.0.x
+  in a lockfile, the start warns `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE` until that package is updated.
 - The README measures the SQL statement behaviour with `instrumentation-mysql2` 0.72 and `mysql2` up to 3.26.4.
 
 ### Apply to a derived backend

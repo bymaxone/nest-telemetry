@@ -43,6 +43,11 @@ describe('the preload boot with the real loader and the real SDK', () => {
     // delivered when the process emits beforeExit, with no shutdown call from the application.
     const handle = await bootFromEnvironment(PARENT, { env: { OTEL_SERVICE_NAME: 'preload' } })
     expect(handle.enabled).toBe(true)
+    // A hook that could not be loaded is only a warning, so its absence is what shows it was.
+    expect(process.emitWarning).not.toHaveBeenCalledWith(
+      expect.stringContaining('loader hook could not be registered'),
+      expect.anything()
+    )
     trace.getTracer('e2e').startSpan('work').end()
     process.emit('beforeExit', 0)
     await expect(collector.waitForBodies(1, 3000)).resolves.toHaveLength(1)

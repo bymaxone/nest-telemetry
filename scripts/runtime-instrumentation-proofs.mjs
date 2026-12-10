@@ -195,6 +195,7 @@ function expectInstrumented(label, { code, output, body }, failures) {
     code === 0,
     `the application exited ${code}: ${output.trim().split('\n').slice(0, 12).join(' | ')}`
   )
+  check(!output.includes('DEP0205'), 'the preload used the deprecated module.register()')
   check(body.includes(HTTP_SCOPE), 'no span from the HTTP instrumentation was exported')
   check(body.includes(IOREDIS_SCOPE), 'no span from the ioredis instrumentation was exported')
   check(!body.includes(QUERY_SECRET), 'the query secret appears in the exported body')
