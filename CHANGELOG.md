@@ -16,7 +16,7 @@ This release has breaking changes. It supports the newest platform only.
 
 - **Breaking:** Node.js 26 or later is required (`engines.node` is `>=26.0.0`). Node.js 24 is no longer supported.
 - **Breaking:** the NestJS peers are `@nestjs/common` and `@nestjs/core` `^12.6.0`. NestJS 11 is no longer supported.
-- **Breaking:** the optional OpenTelemetry peers move to `@opentelemetry/auto-instrumentations-node` `^0.84.0` and
+- **Breaking:** the optional OpenTelemetry peers move to `@opentelemetry/auto-instrumentations-node` `^0.84.1` and
   `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation` and `@opentelemetry/sdk-node`
   `^0.302.0`.
 - **Breaking:** the package ships ES modules only. The CommonJS build (`.cjs` and `.d.cts`) and the `main`, `module`,
