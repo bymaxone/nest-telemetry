@@ -5,7 +5,7 @@
 <h1 align="center">@bymax-one/nest-telemetry</h1>
 
 <p align="center">
-  <strong>OpenTelemetry tracing for NestJS 11 and plain Node</strong><br />
+  <strong>OpenTelemetry tracing for NestJS 12 and plain Node</strong><br />
   <sub>Preload · Span Redaction · Native ESM · Graceful Flush · Zero Runtime Dependencies</sub>
 </p>
 
@@ -18,7 +18,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/bymaxone/nest-telemetry"><img src="https://api.scorecard.dev/projects/github.com/bymaxone/nest-telemetry/badge?style=flat-square" alt="OpenSSF Scorecard" /></a>
   <a href="https://github.com/bymaxone/nest-telemetry/blob/main/LICENSE"><img src="https://img.shields.io/github/license/bymaxone/nest-telemetry?style=flat-square&colorA=000000&colorB=000000" alt="license" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-26%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
 </p>
 
 <p align="center">
@@ -86,10 +86,10 @@ One package, separate entry points. Import only what your app needs:
 | ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------: |
 | **SDK**           | `@bymax-one/nest-telemetry`               | `startTelemetry`, `shutdownTelemetry`, `ignorePaths`, `DEFAULT_REDACTED_QUERY_PARAMS`, types                                                                                                  |               OpenTelemetry peers                |
 | **Register**      | `@bymax-one/nest-telemetry/register`      | The preload for `node --import`; importing it runs it, and it exports nothing                                                                                                                 |               OpenTelemetry peers                |
-| **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                    NestJS 11                     |
-| **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 11, `@bymax-one/nest-core`, `prom-client` |
+| **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                    NestJS 12                     |
+| **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 12, `@bymax-one/nest-core`, `prom-client` |
 
-The SDK entry and `./register` import no `@nestjs/*` package; only `./nest` and `./observability` do. `./observability` is optional: it needs `@bymax-one/nest-core` and `prom-client`, which are optional peers, and the other entries never load them. Requiring `./register` from CommonJS throws and names `node --import`.
+The SDK entry and `./register` import no `@nestjs/*` package; only `./nest` and `./observability` do. `./observability` is optional: it needs `@bymax-one/nest-core` and `prom-client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` the SDK, Nest and observability entries; requiring `./register` throws `ERR_REQUIRE_ASYNC_MODULE`.
 
 ---
 
@@ -130,7 +130,7 @@ import { TelemetryModule } from '@bymax-one/nest-telemetry/nest'
 export class AppModule {}
 ```
 
-`TelemetryModule` is global, and Nest closes global modules last, in the reverse of the order it registers them. List it **first** in the application module's imports, before any module that is global or that imports a global module, so it closes after them: a span that another global module, such as a queue drain or a database module, ends in its own shutdown hook is exported only if `TelemetryModule` was registered first. Measured with Nest 11: listed first, the span arrives whether the other global module is imported directly or through a feature module; listed after a feature module that imports a global module, or after the global module itself, the span is dropped.
+`TelemetryModule` is global, and Nest closes global modules last, in the reverse of the order it registers them. List it **first** in the application module's imports, before any module that is global or that imports a global module, so it closes after them: a span that another global module, such as a queue drain or a database module, ends in its own shutdown hook is exported only if `TelemetryModule` was registered first. Measured with Nest 12: listed first, the span arrives whether the other global module is imported directly or through a feature module; listed after a feature module that imports a global module, or after the global module itself, the span is dropped.
 
 Things to know before you rely on it:
 
@@ -191,9 +191,9 @@ A key set to `undefined` or `null` in any option is the same as no key. An overr
 
 An instrumentation records an error on its span as the status message and as an exception event with `exception.type`, `exception.message` and `exception.stacktrace`. Messages often repeat the data that caused them.
 
-**Always, with no opt-out:** the input that a `JSON.parse` message quotes is removed. V8 writes messages such as `Unexpected token 'p', "password=hunter2" is not valid JSON`, so a malformed request body would otherwise reach the tracing backend. In each of those texts, a text that holds `is not valid JSON` is replaced up to the last occurrence by `[redacted] `, whatever shape it has, keeping a recognised leading error class name and what follows the words (after a message that names a token, such as the one above, only stack frames are kept there): `SyntaxError: [redacted] is not valid JSON`. A message that was cut before that ending but holds `Unexpected token 'x', ` is redacted whole too. The other `JSON.parse` messages of Node 24 carry no input. This covers a text of your own that holds those words too.
+**Always, with no opt-out:** the input that a `JSON.parse` message quotes is removed. V8 writes messages such as `Unexpected token 'p', "password=hunter2" is not valid JSON`, so a malformed request body would otherwise reach the tracing backend. In each of those texts, a text that holds `is not valid JSON` is replaced up to the last occurrence by `[redacted] `, whatever shape it has, keeping a recognised leading error class name and what follows the words (after a message that names a token, such as the one above, only stack frames are kept there): `SyntaxError: [redacted] is not valid JSON`. A message that was cut before that ending but holds `Unexpected token 'x', ` is redacted whole too. The other `JSON.parse` messages of Node 26 carry no input. This covers a text of your own that holds those words too.
 
-**Only with `redactExceptionText` on:** every other message, such as the one a database driver writes (PostgreSQL quotes the value it rejected) or one your code builds. The status message and `exception.message` become `[redacted]`, and `exception.stacktrace` keeps the frames under `[redacted]` and any recognised error class name; `exception.type` stays. Frames followed by other text, such as a cause, are dropped too, and a stack longer than 32,768 characters recorded with a message keeps no frames, nor does one that a length limit cut inside the message (under an error name of up to 256 characters). A message or stack that is not a string becomes `[redacted]`. If your code changed a message after its stack was captured, a line of the old message written exactly like a frame, right above the real ones, can remain. A stack starts with the error's name and message ([`error.stack`](https://nodejs.org/docs/latest-v24.x/api/errors.html#errorstack)) and, measured on Node 24, is built the first time it is read and then kept, so a message changed after that and one never changed can give the identical message and stack, and nothing tells the two apart.
+**Only with `redactExceptionText` on:** every other message, such as the one a database driver writes (PostgreSQL quotes the value it rejected) or one your code builds. The status message and `exception.message` become `[redacted]`, and `exception.stacktrace` keeps the frames under `[redacted]` and any recognised error class name; `exception.type` stays. Frames followed by other text, such as a cause, are dropped too, and a stack longer than 32,768 characters recorded with a message keeps no frames, nor does one that a length limit cut inside the message (under an error name of up to 256 characters). A message or stack that is not a string becomes `[redacted]`. If your code changed a message after its stack was captured, a line of the old message written exactly like a frame, right above the real ones, can remain. A stack starts with the error's name and message ([`error.stack`](https://nodejs.org/docs/latest-v26.x/api/errors.html#errorstack)) and, measured on Node 26, is built the first time it is read and then kept, so a message changed after that and one never changed can give the identical message and stack, and nothing tells the two apart.
 
 ```typescript
 await startTelemetry({ redactExceptionText: true })
@@ -248,7 +248,7 @@ The OpenTelemetry SDK reads these itself, and the library never touches them: `O
 
 ### The preload
 
-`./register` is for `node --import`. It registers the loader hook, starts the SDK from the environment variables and flushes on a natural exit. It is ES-module only in substance: requiring it from CommonJS throws and names `node --import`, because starting the SDK is asynchronous and a `--require` preload cannot wait for it, which would let the application load first, unnoticed.
+`./register` is for `node --import`. It registers the loader hook, starts the SDK from the environment variables and flushes on a natural exit. It cannot be required: it awaits the start of the SDK at its top level, so `require` and `--require` throw `ERR_REQUIRE_ASYNC_MODULE` before the application loads. A `--require` preload cannot wait for an asynchronous start, which would let the application load first, unnoticed.
 
 The library emits these warnings:
 
@@ -368,7 +368,7 @@ Every `@opentelemetry/*` package is an optional peer. The `0.x` packages break b
 | `@opentelemetry/resources`                  | `^3.1.0`   |
 | `@opentelemetry/auto-instrumentations-node` | `^0.83.0`  |
 
-The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.1.0`, `prom-client` `^15.0.0`, `@nestjs/common` `^11.0.16`, `@nestjs/core` `^11.1.18`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
+The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.1.0`, `prom-client` `^15.0.0`, `@nestjs/common` `^12.6.0`, `@nestjs/core` `^12.6.0`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
 
 A caret on a `0.x` version allows patch releases only, so each OpenTelemetry minor needs a release of this package to widen the range. That is a human decision: a weekly job runs the unit and end-to-end suites, the build and the tarball checks against the newest release of every OpenTelemetry package, ignoring the lockfile, and opens an issue when they fail. A range is widened in a pull request after the job passes against the new generation. Dependabot groups the OpenTelemetry packages, so they move as one set.
 
@@ -463,7 +463,7 @@ What is **not** redacted is listed flat in [What This Library Does NOT Do](#-wha
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0.301-425CC7?style=flat-square&logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
 [![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Node.js](https://img.shields.io/badge/Node.js-24-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-26-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Jest](https://img.shields.io/badge/Jest-30-C21325?style=flat-square&logo=jest)](https://jestjs.io)
 [![Stryker](https://img.shields.io/badge/Stryker-Mutation_Testing-red?style=flat-square)](https://stryker-mutator.io)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io)
@@ -558,7 +558,7 @@ No exports. `node --import @bymax-one/nest-telemetry/register` registers the loa
 By design, the following are out of scope. The attribute names below are the ones the instrumentations recorded as of 2026-11-13; only the mysql2 behaviour has a canary in the proofs, so check the others against the versions you install:
 
 - ❌ **Redact secrets in the URL path** — only the query string is removed. A path such as `/reset/<token>` is exported as it is
-- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.71, measured with mysql2 2.3.3, 3.0.0, 3.9.0, 3.24.6 and 3.26.1; a canary in the proofs fails if that stops being true
+- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. A value bound to a placeholder is not recorded by `instrumentation-mysql2` 0.72, measured with mysql2 2.3.3, 3.0.0, 3.9.0, 3.24.6 and 3.26.4; a canary in the proofs fails if that stops being true
 - ❌ **Redact exception messages by default** — only the input a `JSON.parse` message quotes is removed. Every other message, the text of database driver errors included, is exported as recorded unless [`redactExceptionText`](#exception-text) is on
 - ❌ **Redact the memcached key** — `db.memcached.key` is recorded on every memcached span
 - ❌ **Redact an SNS phone number** — a publish to a `PhoneNumber` records the number as the destination name

@@ -3,11 +3,11 @@
  * Consumer runtime gate.
  *
  * Every other gate reads the source or the type declarations. This one packs the
- * tarball, lays it out the way npm would, and loads each entry point from it — in ESM
- * and in CommonJS — because a defect in how the entry points are *bundled* is
+ * tarball, lays it out the way npm would, and loads each entry point from it — with `import`
+ * and with `require` — because a defect in how the entry points are *bundled* is
  * invisible to all of them.
  *
- * What it proves, per module format:
+ * What it proves, for `import` and for `require`:
  *
  * 1. `.` and `./register` load, and a start that is disabled — by the host or by
  *    OTEL_SDK_DISABLED — completes, with NO `@nestjs/*` and NO OpenTelemetry package
@@ -160,7 +160,7 @@ const PROBES = [
   }
 ]
 
-/** Resolve hook shared by both module formats (Node 24 `registerHooks` covers `require` too). */
+/** Resolve hook shared by both ways of loading (`registerHooks` covers `require` too). */
 const denyHook = `import { registerHooks } from 'node:module'
 const deny = JSON.parse(process.env.DENY_PREFIXES ?? '[]')
 registerHooks({
@@ -188,12 +188,12 @@ async function run() {
   const failures = []
   for (const [subpath, names] of Object.entries(ENTRIES)) {
     if (${format === 'CJS'} && ESM_ONLY.includes(subpath)) {
-      // The CommonJS face of an ES-module-only entry must refuse, and say how to use it.
+      // The preload uses top-level await, so Node must refuse to \`require\` it.
       try {
         await load(specifierOf(subpath))
-        failures.push(subpath + ' loaded from CommonJS, but it must refuse')
+        failures.push(subpath + ' loaded through require, but it must refuse')
       } catch (error) {
-        if (!String(error.message).includes('node --import')) {
+        if (error.code !== 'ERR_REQUIRE_ASYNC_MODULE') {
           failures.push(subpath + ' refused with something else: ' + error.message)
         }
       }

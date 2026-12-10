@@ -300,7 +300,7 @@ describe('the built-ins that the SDK calls on a decision path', () => {
 
   it('counts a member that was deleted', () => {
     // Scenario: a deleted member is a change as much as a replaced one, and is put back after.
-    let counted = 0
+    let counted: number
     const original = Object.getOwnPropertyDescriptor(Array.prototype, 'map') as PropertyDescriptor
     delete (Array.prototype as unknown as Record<string, unknown>)['map']
     try {
@@ -327,7 +327,7 @@ describe('the built-ins that the SDK calls on a decision path', () => {
       // Scenario: a for...of, a spread, a destructuring or new Set(list) on a decision path reaches these members
       // with no call in the source, so the list of built-in calls cannot see them; replacing one is a change.
       const original = Object.getOwnPropertyDescriptor(target, name) as PropertyDescriptor
-      let counted = 0
+      let counted: number
       Object.defineProperty(target, name, {
         value: function replaced(): void {},
         writable: true,
@@ -360,7 +360,7 @@ describe('the built-ins that the SDK calls on a decision path', () => {
           writable: true,
           configurable: true
         })
-        let counted = 0
+        let counted: number
         try {
           counted = guard.pollutedNames()
         } finally {
@@ -377,8 +377,8 @@ describe('the built-ins that the SDK calls on a decision path', () => {
     // so the query secrets would be exported; the guard counts it, and the start refuses on that count.
     const iterator = Object.getPrototypeOf([][Symbol.iterator]()) as { next: () => unknown }
     const original = iterator.next
-    let params = -1
-    let counted = 0
+    let params: number
+    let counted: number
     iterator.next = (): unknown => ({ done: true, value: undefined })
     try {
       params = buildRedactedQueryParams(['x']).length
@@ -394,7 +394,7 @@ describe('the built-ins that the SDK calls on a decision path', () => {
     // Scenario: a global that was replaced by null makes the read of its members throw; that is not clean.
     const original = Object.getOwnPropertyDescriptor(globalThis, 'Reflect') as PropertyDescriptor
     Object.defineProperty(globalThis, 'Reflect', { ...original, value: null })
-    let counted = 0
+    let counted: number
     try {
       counted = pollutedNames()
     } finally {
@@ -590,7 +590,7 @@ describe('Promise[Symbol.species] in the baseline', () => {
     // a `get` read through the chain would match; the data slot still differs from the fresh realm's accessor through
     // its own `value`, and counts. The own-only read itself is held by the test of a getter planted under a field name.
     const original = species.get as () => unknown
-    let counted = 0
+    let counted: number
     try {
       Object.defineProperty(Object.prototype, 'get', { configurable: true, value: original })
       Object.defineProperty(Promise, Symbol.species, {

@@ -38,13 +38,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // that raises it says why. A budget is re-derived from the built artifact, never
 // nudged, and never met by shortening the text of a warning.
 //
-// Current measured sizes (brotli bytes, Node 24):
-//   sdk 14,839          register 14,961       nest 2,876       observability 922
-//   sdk CJS 14,865      register CJS 171      nest CJS 2,889   observability CJS 928
+// Current measured sizes (brotli bytes, Node 26):
+//   sdk 14844          register 14976       nest 2891        observability 922
 //
-// The sdk, sdk CJS, register, nest CJS and observability budgets are their measured sizes + 30 B
-// (14,869, 14,895, 14,991, 2,919 and 952 B). Those bundles read at load every global binding they
-// use after it, the timers and the global object included, which costs them 13 to 57 B brotli.
+// The sdk and register bundles read at load every global binding they use after it, the timers and
+// the global object included.
 const BUDGETS = [
   { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.5205078125 * 1024 },
   {
@@ -57,11 +55,7 @@ const BUDGETS = [
     name: 'observability (metrics)',
     path: 'dist/observability/index.mjs',
     brotli: 0.9296875 * 1024
-  },
-  { name: 'sdk (CommonJS)', path: 'dist/sdk/index.cjs', brotli: 14.5458984375 * 1024 },
-  { name: 'register (CommonJS)', path: 'dist/register/index.cjs', brotli: 0.2 * 1024 },
-  { name: 'nest (CommonJS)', path: 'dist/nest/index.cjs', brotli: 2.8505859375 * 1024 },
-  { name: 'observability (CommonJS)', path: 'dist/observability/index.cjs', brotli: 0.91 * 1024 }
+  }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

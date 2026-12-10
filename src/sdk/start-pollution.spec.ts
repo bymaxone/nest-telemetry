@@ -106,7 +106,7 @@ describe('startTelemetry beside a polluted Object.prototype', () => {
     // `then` planted on the root prototype is seen, and is not read for the value.
     await startTelemetry({ serviceName: 'api', env: {} })
     let reads = 0
-    let seen = -1
+    let seen: number
     let handle: Awaited<ReturnType<typeof startTelemetry>> | undefined
     Object.defineProperty(Object.prototype, 'then', {
       configurable: true,

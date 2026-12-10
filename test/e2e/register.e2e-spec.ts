@@ -100,10 +100,3 @@ describe('the preload boot with the real loader and the real SDK', () => {
     }
   })
 })
-
-describe('the CommonJS entry of ./register', () => {
-  it('refuses to load', async () => {
-    // Scenario: requiring the preload is an error that names `node --import`.
-    await expect(import('../../src/register/require-stub')).rejects.toThrow('node --import')
-  })
-})

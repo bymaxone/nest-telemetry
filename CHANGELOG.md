@@ -8,6 +8,31 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [1.1.0] - 2026-12-09
+
+This release has breaking changes. It supports the newest platform only.
+
+### Changed
+
+- **Breaking:** Node.js 26 or later is required (`engines.node` is `>=26.0.0`). Node.js 24 is no longer supported.
+- **Breaking:** the NestJS peers are `@nestjs/common` and `@nestjs/core` `^12.6.0`. NestJS 11 is no longer supported.
+- **Breaking:** the optional OpenTelemetry peers move to `@opentelemetry/auto-instrumentations-node` `^0.84.0` and
+  `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation` and `@opentelemetry/sdk-node`
+  `^0.302.0`.
+- **Breaking:** the package ships ES modules only. The CommonJS build (`.cjs` and `.d.cts`) and the `main`, `module`,
+  `types` and `typesVersions` fields are gone. Each subpath exports `types` and `default`, so `require` still loads the
+  SDK, Nest and observability entries.
+- **Breaking:** requiring `./register`, with `require` or `--require`, throws Node's `ERR_REQUIRE_ASYNC_MODULE` instead
+  of this package's own error. `node --import` is unchanged.
+- The README measures the SQL statement behaviour with `instrumentation-mysql2` 0.72 and `mysql2` up to 3.26.4.
+
+### Apply to a derived backend
+
+1. Run on Node.js 26 or later.
+2. Upgrade `@nestjs/*` to 12 and the OpenTelemetry packages to the ranges above.
+3. Load the preload with `node --import @bymax-one/nest-telemetry/register`, never with `--require`.
+4. With TypeScript, use a `moduleResolution` that reads `exports` (`node16`, `nodenext` or `bundler`).
+
 ## [1.0.20] - 2026-12-07
 
 ### Changed
@@ -787,6 +812,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.0
 [1.0.20]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.20
 [1.0.19]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.19
 [1.0.18]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.18

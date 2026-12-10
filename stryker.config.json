@@ -3,6 +3,7 @@
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/jest-runner", "@stryker-mutator/typescript-checker"],
   "testRunner": "jest",
+  "testRunnerNodeArgs": ["--experimental-vm-modules"],
   "coverageAnalysis": "perTest",
   "jest": {
     "projectType": "custom",

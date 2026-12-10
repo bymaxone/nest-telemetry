@@ -3,9 +3,9 @@
  * Dogfood smoke test — validates the published package shape before tagging.
  *
  * What this script validates:
- *   1. Build artifacts exist for every subpath (ESM, CJS, .d.ts)
+ *   1. Build artifacts exist for every subpath (ES module and .d.ts)
  *   2. ESM import resolves all expected named exports
- *   3. CJS require resolves all expected named exports
+ *   3. `require` loads the same names, and refuses `./register`, which uses top-level await
  *   4. Tarball contents (the listing of `PACKAGE_TARBALL`, or `npm pack --dry-run` without it)
  *      contain only dist/ + meta files
  *   5. Scaffolds a minimal consumer in an OS temp dir (os.tmpdir()), installs
@@ -66,11 +66,11 @@ const SUBPATHS = Object.keys(EXPECTED_EXPORTS)
 // otherwise; this script checks the shape of the package, not tracing.
 process.env.OTEL_SDK_DISABLED = 'true'
 
-// The CommonJS face of the preload cannot be required: it must refuse, and say how to use it.
-const ESM_ONLY = ['register']
+// The preload awaits its start at the top level, so `require` cannot load it: `node --import` does.
+const ASYNC_MODULES = ['register']
 
 const EXPECTED_DIST_FILES = SUBPATHS.flatMap((sub) =>
-  ['mjs', 'cjs', 'd.ts', 'd.cts'].map((ext) => `dist/${sub}/index.${ext}`)
+  ['mjs', 'd.ts'].map((ext) => `dist/${sub}/index.${ext}`)
 )
 
 const ALLOWED_TARBALL_PATHS = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/']
@@ -116,29 +116,29 @@ for (const [sub, names] of Object.entries(EXPECTED_EXPORTS)) {
   }
 }
 
-// ── 3. CJS exports ──────────────────────────────────────────────────────────
+// ── 3. require of the ES modules ────────────────────────────────────────────
 
-section('3. CJS exports')
+section('3. require of the ES modules')
 const { createRequire } = await import('node:module')
 const req = createRequire(import.meta.url)
 for (const [sub, names] of Object.entries(EXPECTED_EXPORTS)) {
-  if (ESM_ONLY.includes(sub)) {
+  const entry = resolve(packageRoot, `dist/${sub}/index.mjs`)
+  if (ASYNC_MODULES.includes(sub)) {
     try {
-      req(resolve(packageRoot, `dist/${sub}/index.cjs`))
-      fail(`${sub}: the CommonJS entry loaded, but it must refuse`)
+      req(entry)
+      fail(`${sub}: require loaded it, but a module with top-level await must refuse`)
     } catch (error) {
-      if (String(error.message).includes('node --import'))
-        pass(`${sub}: the CommonJS entry refuses and names node --import`)
-      else fail(`${sub}: the CommonJS entry threw something else: ${String(error.message)}`)
+      if (error.code === 'ERR_REQUIRE_ASYNC_MODULE') pass(`${sub}: require is refused`)
+      else fail(`${sub}: require failed with something else: ${String(error.message)}`)
     }
     continue
   }
-  const cjs = req(resolve(packageRoot, `dist/${sub}/index.cjs`))
+  const required = req(entry)
   for (const name of names) {
-    if (name in cjs) {
-      pass(`${sub}: cjs export ${name}`)
+    if (name in required) {
+      pass(`${sub}: required export ${name}`)
     } else {
-      fail(`${sub}: missing CJS export ${name}`)
+      fail(`${sub}: missing required export ${name}`)
     }
   }
 }
@@ -198,8 +198,8 @@ try {
     dependencies: {
       '@bymax-one/nest-telemetry': `file:${TARBALL === '' ? ROOT : TARBALL}`,
       // The peers `./nest` imports at load time; the consumer installs them as a Nest application would.
-      '@nestjs/common': '^11.0.16',
-      '@nestjs/core': '^11.1.18',
+      '@nestjs/common': '^12.6.0',
+      '@nestjs/core': '^12.6.0',
       // The two optional peers `./observability` imports at load time.
       '@bymax-one/nest-core': '^1.1.0',
       'prom-client': '^15.0.0',
@@ -257,6 +257,26 @@ try {
     } else {
       fail(
         `Consumer-side specifier import failed (code ${importResult.status}): ${importResult.stderr}`
+      )
+    }
+
+    // The same specifiers through `require`, which the `default` condition serves.
+    const requireProbe =
+      `for (const { specifier, names } of ${JSON.stringify(expected)}) {` +
+      ' try { const loaded = require(specifier);' +
+      " if (specifier.endsWith('/register') || !names.every((name) => name in loaded)) process.exit(3) }" +
+      " catch (e) { if (!specifier.endsWith('/register') || e.code !== 'ERR_REQUIRE_ASYNC_MODULE')" +
+      ' { console.error(e); process.exit(5) } } }'
+    const requireResult = spawnSync('node', ['--input-type=commonjs', '-e', requireProbe], {
+      cwd: consumerDir,
+      encoding: 'utf8',
+      timeout: 30_000
+    })
+    if (requireResult.status === 0) {
+      pass('package specifiers load through require, and ./register refuses it')
+    } else {
+      fail(
+        `Consumer-side specifier require failed (code ${requireResult.status}): ${requireResult.stderr}`
       )
     }
   }

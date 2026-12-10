@@ -1,7 +1,7 @@
 {
   "name": "@bymax-one/nest-telemetry",
-  "version": "1.0.20",
-  "description": "OpenTelemetry tracing for NestJS 11 and plain Node: starts the SDK before your app loads, redacts secrets from spans by default, and flushes on shutdown. Optional peers, zero cost when disabled.",
+  "version": "1.1.0",
+  "description": "OpenTelemetry tracing for NestJS 12 and plain Node: starts the SDK before your app loads, redacts secrets from spans by default, and flushes on shutdown. Optional peers, zero cost when disabled.",
   "author": "Bymax One <support@bymax.one>",
   "license": "MIT",
   "homepage": "https://github.com/bymaxone/nest-telemetry#readme",
@@ -22,66 +22,26 @@
   ],
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/sdk/index.d.ts",
-        "default": "./dist/sdk/index.mjs"
-      },
-      "require": {
-        "types": "./dist/sdk/index.d.cts",
-        "default": "./dist/sdk/index.cjs"
-      }
+      "types": "./dist/sdk/index.d.ts",
+      "default": "./dist/sdk/index.mjs"
     },
     "./register": {
-      "import": {
-        "types": "./dist/register/index.d.ts",
-        "default": "./dist/register/index.mjs"
-      },
-      "require": {
-        "types": "./dist/register/index.d.cts",
-        "default": "./dist/register/index.cjs"
-      }
+      "types": "./dist/register/index.d.ts",
+      "default": "./dist/register/index.mjs"
     },
     "./nest": {
-      "import": {
-        "types": "./dist/nest/index.d.ts",
-        "default": "./dist/nest/index.mjs"
-      },
-      "require": {
-        "types": "./dist/nest/index.d.cts",
-        "default": "./dist/nest/index.cjs"
-      }
+      "types": "./dist/nest/index.d.ts",
+      "default": "./dist/nest/index.mjs"
     },
     "./observability": {
-      "import": {
-        "types": "./dist/observability/index.d.ts",
-        "default": "./dist/observability/index.mjs"
-      },
-      "require": {
-        "types": "./dist/observability/index.d.cts",
-        "default": "./dist/observability/index.cjs"
-      }
+      "types": "./dist/observability/index.d.ts",
+      "default": "./dist/observability/index.mjs"
     },
     "./package.json": "./package.json"
   },
-  "main": "./dist/sdk/index.cjs",
-  "module": "./dist/sdk/index.mjs",
-  "types": "./dist/sdk/index.d.cts",
-  "typesVersions": {
-    "*": {
-      "register": [
-        "./dist/register/index.d.cts"
-      ],
-      "nest": [
-        "./dist/nest/index.d.cts"
-      ],
-      "observability": [
-        "./dist/observability/index.d.cts"
-      ]
-    }
-  },
   "scripts": {
     "build": "pnpm clean && tsup",
-    "check:exports": "attw --pack . --profile strict",
+    "check:exports": "attw --pack . --profile esm-only",
     "check:abort-on-error": "node scripts/check-abort-on-error.mjs",
     "check:api": "node scripts/check-api-surface.mjs",
     "check:docs": "node scripts/check-doc-snippets.mjs",
@@ -103,12 +63,12 @@
     "prepublishOnly": "pnpm clean && pnpm typecheck && pnpm lint && pnpm check:mutants && pnpm check:docs && pnpm test:cov && pnpm test:e2e && pnpm test:cov:all && pnpm build && pnpm check:published",
     "release": "npm publish --provenance --access public",
     "size": "node scripts/check-dist-fresh.mjs --tarball-ok --also tsup.config.ts --also package.json --also tsconfig.json --also tsconfig.build.json && node scripts/check-size.mjs",
-    "test": "jest",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:all": "pnpm test && pnpm test:e2e",
-    "test:cov": "jest --coverage",
+    "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:cov:all": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.coverage.config.ts --coverage",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.e2e.config.ts --coverage",
-    "test:watch": "jest --watch",
+    "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.e2e.json",
     "check:runtime": "node scripts/check-consumer-runtime.mjs"
   },
@@ -123,14 +83,14 @@
   },
   "peerDependencies": {
     "@bymax-one/nest-core": "^1.1.0",
-    "@nestjs/common": "^11.0.16",
-    "@nestjs/core": "^11.1.18",
+    "@nestjs/common": "^12.6.0",
+    "@nestjs/core": "^12.6.0",
     "@opentelemetry/api": "^1.10.0",
-    "@opentelemetry/auto-instrumentations-node": "^0.83.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.301.0",
-    "@opentelemetry/instrumentation": "^0.301.2",
+    "@opentelemetry/auto-instrumentations-node": "^0.84.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/instrumentation": "^0.302.0",
     "@opentelemetry/resources": "^3.1.0",
-    "@opentelemetry/sdk-node": "^0.301.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "@opentelemetry/sdk-trace": "^3.1.0",
     "prom-client": "^15.0.0",
     "reflect-metadata": "^0.2.0",
@@ -179,56 +139,57 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@bymax-one/nest-core": "1.7.2",
-    "@commitlint/cli": "^21.0.2",
-    "@commitlint/config-conventional": "^21.0.2",
-    "@eslint/js": "^9.39.4",
-    "@nestjs/common": "^11.1.20",
-    "@nestjs/core": "^11.1.20",
-    "@nestjs/platform-express": "^11.1.20",
-    "@nestjs/testing": "^11.1.20",
+    "@bymax-one/nest-core": "1.7.4",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/testing": "^12.6.3",
     "@opentelemetry/api": "^1.10.0",
-    "@opentelemetry/auto-instrumentations-node": "^0.83.0",
-    "@opentelemetry/core": "^3.1.1",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.301.1",
-    "@opentelemetry/instrumentation": "^0.301.1",
-    "@opentelemetry/instrumentation-http": "^0.301.1",
-    "@opentelemetry/resources": "^3.1.1",
-    "@opentelemetry/sdk-node": "^0.301.1",
-    "@opentelemetry/sdk-trace": "^3.1.1",
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/core": "^3.1.2",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/instrumentation": "^0.302.0",
+    "@opentelemetry/instrumentation-http": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/winston-transport": "0.35.0",
-    "@stryker-mutator/core": "^9",
-    "@stryker-mutator/jest-runner": "^9",
-    "@stryker-mutator/typescript-checker": "^9",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/jest-runner": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "^24",
-    "@types/supertest": "^7.2.0",
-    "@typescript-eslint/eslint-plugin": "^8.59.3",
-    "@typescript-eslint/parser": "^8.59.3",
-    "eslint": "^9.39.4",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-import-resolver-typescript": "^4.4.4",
-    "eslint-plugin-import": "^2.32.0",
-    "eslint-plugin-prettier": "^5.5.5",
-    "eslint-plugin-security": "^4.0.0",
-    "globals": "^17.6.0",
+    "@types/node": "^26",
+    "@types/supertest": "^7.2.1",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-import-x": "^4.19.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "ioredis": "^6.0.0",
-    "jest": "^30.4.2",
-    "lint-staged": "^17.0.7",
-    "mysql2": "3.26.1",
+    "ioredis": "^6.1.1",
+    "jest": "^30.5.2",
+    "lint-staged": "^17.7.0",
+    "mysql2": "3.26.4",
     "pino": "10.4.0",
-    "prettier": "^3.8.3",
+    "prettier": "^3.10.2",
     "prom-client": "15.1.3",
-    "redis": "^6.3.1",
+    "redis": "^6.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.0",
-    "supertest": "^7.2.2",
-    "ts-jest": "^29.4.9",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "winston": "3.19.0"
   },
   "keywords": [
@@ -241,9 +202,9 @@
     "otlp",
     "node"
   ],
-  "packageManager": "pnpm@11.20.0",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   },
   "publishConfig": {
     "access": "public",
