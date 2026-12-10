@@ -23,11 +23,27 @@ jest.mock('@opentelemetry/sdk-node', () => ({
   }
 }))
 jest.mock('@opentelemetry/sdk-trace', () => ({ BatchSpanProcessor: function (): void {} }))
-jest.mock('@opentelemetry/exporter-trace-otlp-http', () => ({
-  OTLPTraceExporter: function (): { export: jest.Mock } {
-    return { export: jest.fn() }
+const mockBaseExport = jest.fn<void, [unknown[]]>()
+const mockExporters: {
+  export: (items: unknown[], done: (result: { code: number }) => void) => void
+}[] = []
+
+// A class that extends the one holding `export`, the shape of the real OTLP exporters.
+jest.mock('@opentelemetry/exporter-trace-otlp-http', () => {
+  class Base {
+    export(items: unknown[]): void {
+      mockBaseExport(items)
+    }
   }
-}))
+  return {
+    OTLPTraceExporter: class extends Base {
+      constructor() {
+        super()
+        mockExporters.push(this)
+      }
+    }
+  }
+})
 jest.mock('@opentelemetry/auto-instrumentations-node', () => ({
   getNodeAutoInstrumentations: (): { getConfig: () => {} }[] => [{ getConfig: (): {} => ({}) }]
 }))
@@ -90,6 +106,56 @@ describe('startTelemetry beside a polluted Object.prototype', () => {
       expect(String(refused[0]?.[0])).not.toContain('plantedSecretName')
     } finally {
       delete (Object.prototype as unknown as Record<string, unknown>)['plantedSecretName']
+    }
+  })
+
+  it('drops a batch the exporter it built receives once the process is polluted', async () => {
+    // Scenario: a name planted after the start is read by the transport of the next export, so the exporter the
+    // start built fails the batch and the export of its base class is never reached.
+    await startTelemetry({ serviceName: 'api', env: {} })
+    const exporter = mockExporters.at(-1)
+    const done = jest.fn<void, [{ code: number }]>()
+    mockBaseExport.mockClear()
+    Object.defineProperty(Object.prototype, 'plantedAfterTheStart', {
+      value: 'x',
+      enumerable: true,
+      configurable: true,
+      writable: true
+    })
+    try {
+      exporter?.export([], done)
+    } finally {
+      delete (Object.prototype as unknown as Record<string, unknown>)['plantedAfterTheStart']
+    }
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ code: 1 }))
+    expect(mockBaseExport).not.toHaveBeenCalled()
+  })
+
+  it('stops the SDK it built, and says so, when the process turns polluted during the build', async () => {
+    // Scenario: a name planted by the SDK start itself is seen after it, so the host gets the disabled handle, the
+    // SDK is stopped, and the refusal is said once instead of telemetry going quiet.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    mockSdkInstance.shutdown.mockClear()
+    mockSdkInstance.start.mockImplementationOnce(() => {
+      Object.defineProperty(Object.prototype, 'plantedDuringTheBuild', {
+        value: 'x',
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    })
+    try {
+      const handle = await startTelemetry({ serviceName: 'api', env: {} })
+      expect(handle.enabled).toBe(false)
+      expect(mockSdkInstance.shutdown).toHaveBeenCalledTimes(1)
+      expect(
+        emitWarning.mock.calls.filter(
+          ([, options]) =>
+            (options as { code?: string } | undefined)?.code === 'BYMAX_TELEMETRY_REALM_POLLUTED'
+        )
+      ).toHaveLength(1)
+    } finally {
+      delete (Object.prototype as unknown as Record<string, unknown>)['plantedDuringTheBuild']
     }
   })
 

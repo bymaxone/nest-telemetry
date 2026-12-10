@@ -146,6 +146,23 @@ describe('the sampler ratio check', () => {
   })
 })
 
+describe('the exception text variable check', () => {
+  it('warns once at start about a value it does not recognise', async () => {
+    // Scenario: a misspelt value leaves exception messages exported as they are, so the start says so.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    await startTelemetry({
+      serviceName: 'api',
+      env: { BYMAX_TELEMETRY_REDACT_EXCEPTION_TEXT: 'yes-please' }
+    })
+    expect(
+      emitWarning.mock.calls.filter(
+        ([, options]) =>
+          (options as { code?: string }).code === 'BYMAX_TELEMETRY_REDACT_EXCEPTION_TEXT_UNKNOWN'
+      )
+    ).toHaveLength(1)
+  })
+})
+
 describe('the winston transport check', () => {
   it.each([
     [
