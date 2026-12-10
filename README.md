@@ -361,12 +361,12 @@ Every `@opentelemetry/*` package is an optional peer. The `0.x` packages break b
 | Package                                     | Range      |
 | ------------------------------------------- | ---------- |
 | `@opentelemetry/api`                        | `^1.10.0`  |
-| `@opentelemetry/sdk-node`                   | `^0.301.2` |
-| `@opentelemetry/exporter-trace-otlp-http`   | `^0.301.0` |
-| `@opentelemetry/instrumentation`            | `^0.301.2` |
+| `@opentelemetry/sdk-node`                   | `^0.302.0` |
+| `@opentelemetry/exporter-trace-otlp-http`   | `^0.302.0` |
+| `@opentelemetry/instrumentation`            | `^0.302.0` |
 | `@opentelemetry/sdk-trace`                  | `^3.1.0`   |
 | `@opentelemetry/resources`                  | `^3.1.0`   |
-| `@opentelemetry/auto-instrumentations-node` | `^0.83.0`  |
+| `@opentelemetry/auto-instrumentations-node` | `^0.84.1`  |
 
 The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.1.0`, `prom-client` `^15.0.0`, `@nestjs/common` `^12.6.0`, `@nestjs/core` `^12.6.0`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
 
@@ -460,13 +460,13 @@ What is **not** redacted is listed flat in [What This Library Does NOT Do](#-wha
 
 ## 🧱 Tech Stack
 
-[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0.301-425CC7?style=flat-square&logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
-[![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0.302-425CC7?style=flat-square&logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
+[![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Node.js](https://img.shields.io/badge/Node.js-26-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Jest](https://img.shields.io/badge/Jest-30-C21325?style=flat-square&logo=jest)](https://jestjs.io)
 [![Stryker](https://img.shields.io/badge/Stryker-Mutation_Testing-red?style=flat-square)](https://stryker-mutator.io)
-[![pnpm](https://img.shields.io/badge/pnpm-11-F69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io)
+[![pnpm](https://img.shields.io/badge/pnpm-12-F69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io)
 [![tsup](https://img.shields.io/badge/tsup-9-orange?style=flat-square)](https://tsup.egoist.dev)
 
 ---

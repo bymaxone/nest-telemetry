@@ -31,7 +31,8 @@ This release has breaking changes. It supports the newest platform only.
 1. Run on Node.js 26 or later.
 2. Upgrade `@nestjs/*` to 12 and the OpenTelemetry packages to the ranges above.
 3. Load the preload with `node --import @bymax-one/nest-telemetry/register`, never with `--require`.
-4. With TypeScript, use a `moduleResolution` that reads `exports` (`node16`, `nodenext` or `bundler`).
+4. With TypeScript, set `module` to `nodenext`, or use `moduleResolution` `bundler`. A CommonJS project on `node16`
+   fails with TS1479.
 
 ## [1.0.20] - 2026-12-07
 

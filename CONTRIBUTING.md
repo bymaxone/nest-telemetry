@@ -12,7 +12,7 @@ reporting process described in [SECURITY.md](./SECURITY.md).
 ## Prerequisites
 
 - Node.js >= 26
-- pnpm 12 (the version in `packageManager`)
+- pnpm (the version in `packageManager`)
 
 ## Getting started
 
