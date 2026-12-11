@@ -1,0 +1,189 @@
+/**
+ * @fileoverview Validates a search and builds the one span filter the store is asked for.
+ * @layer admin
+ *
+ * A caller never supplies TraceQL. Each accepted field becomes one condition on a single span
+ * filter together with the host's selector, so a trace matches only when ONE span satisfies the
+ * scope and the caller's conditions; two filters joined by an AND would match one in-scope span
+ * and another span that satisfies the caller, and leak the second.
+ */
+import { NativeSet, entries, isArray, isFiniteNumber, isInteger, keys } from '../sdk/primordials'
+import { hasControlCharacter, type ResolvedAdminOptions } from './admin-options'
+import { ceil, floor } from './primordials'
+import { TraceQueryException } from './trace-query.exception'
+
+/** What a caller may ask a search for. */
+export interface SearchTracesQuery {
+  /** Start of the range, in epoch milliseconds. */
+  readonly from: number
+  /** End of the range, in epoch milliseconds. */
+  readonly to: number
+  /** Service name of the span. */
+  readonly service?: string
+  /** Name of the span. */
+  readonly name?: string
+  /** Only `error` exists. */
+  readonly status?: 'error'
+  /** Shortest trace duration, in milliseconds. */
+  readonly minDurationMs?: number
+  /** Longest trace duration, in milliseconds. */
+  readonly maxDurationMs?: number
+  /** Most traces to return. */
+  readonly limit?: number
+}
+
+/** A search that passed validation, in the units the store takes. */
+export interface ParsedSearch {
+  readonly filter: string
+  readonly startSeconds: number
+  readonly endSeconds: number
+  readonly limit: number
+  readonly minDurationMs: number | undefined
+  readonly maxDurationMs: number | undefined
+}
+
+/** Limit used when the caller names none. */
+export const DEFAULT_SEARCH_LIMIT = 20
+
+/** Longest span name. */
+export const MAX_NAME_CHARS = 128
+
+/** Longest service name. */
+export const MAX_SERVICE_CHARS = 200
+
+const KNOWN_KEYS = new NativeSet([
+  'from',
+  'to',
+  'service',
+  'name',
+  'status',
+  'minDurationMs',
+  'maxDurationMs',
+  'limit'
+])
+
+/**
+ * Joins filter conditions with `&&`; no condition is a filter that matches every span.
+ *
+ * @param conditions - The conditions.
+ * @returns The conditions in one text.
+ */
+function joinConditions(conditions: readonly string[]): string {
+  let joined = ''
+  for (const condition of conditions)
+    joined = joined === '' ? condition : `${joined} && ${condition}`
+  return joined
+}
+
+/**
+ * Escapes a value for a double-quoted TraceQL string.
+ *
+ * @param value - The text; control characters are refused before this runs.
+ * @returns The text with a backslash and a double quote escaped.
+ */
+export function escapeTraceQlString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+/**
+ * @param parameter - The parameter at fault.
+ * @returns An invalid-query error.
+ */
+function invalid(parameter: string): TraceQueryException {
+  return new TraceQueryException('telemetry.invalid_query', { parameter })
+}
+
+/**
+ * @param parameter - The parameter at fault.
+ * @returns A limit-exceeded error.
+ */
+function exceeded(parameter: string): TraceQueryException {
+  return new TraceQueryException('telemetry.limit_exceeded', { parameter })
+}
+
+/**
+ * Reads a short single-line text.
+ *
+ * @param parameter - The parameter name.
+ * @param value - The given value.
+ * @param max - The longest accepted length.
+ * @returns The text.
+ */
+function readText(parameter: string, value: unknown, max: number): string {
+  if (typeof value !== 'string' || value === '' || hasControlCharacter(value)) {
+    throw invalid(parameter)
+  }
+  if (value.length > max) throw exceeded(parameter)
+  return value
+}
+
+/**
+ * Reads a duration bound and ties it to the window.
+ *
+ * @param parameter - The parameter name.
+ * @param value - The given value.
+ * @param windowMs - The widest window.
+ * @returns The duration in milliseconds, or undefined when not given.
+ */
+function readDuration(parameter: string, value: unknown, windowMs: number): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !isInteger(value) || value <= 0) throw invalid(parameter)
+  if (value > windowMs) throw exceeded(parameter)
+  return value
+}
+
+/**
+ * Validates a search against the options and builds its span filter.
+ *
+ * @param input - What the caller asked for.
+ * @param options - The resolved options.
+ * @returns The filter and the numbers to send.
+ * @throws {TraceQueryException} `telemetry.invalid_query` or `telemetry.limit_exceeded`, before any
+ *   request is made.
+ */
+export function parseSearchQuery(
+  input: SearchTracesQuery,
+  options: ResolvedAdminOptions
+): ParsedSearch {
+  if (typeof input !== 'object' || input === null || isArray(input)) throw invalid('query')
+  if (keys(input).some((key) => !KNOWN_KEYS.has(key))) throw invalid('query')
+  const { from, to } = input
+  if (typeof from !== 'number' || !isFiniteNumber(from)) throw invalid('from')
+  if (typeof to !== 'number' || !isFiniteNumber(to)) throw invalid('to')
+  if (from >= to) throw invalid('to')
+  if (to - from > options.maxWindowMs) throw exceeded('to')
+
+  const conditions = entries(options.selector).map(
+    ([key, value]) => `resource.${key}="${escapeTraceQlString(value)}"`
+  )
+  if (input.service !== undefined) {
+    const service = readText('service', input.service, MAX_SERVICE_CHARS)
+    conditions.push(`resource.service.name="${escapeTraceQlString(service)}"`)
+  }
+  if (input.name !== undefined) {
+    conditions.push(`name="${escapeTraceQlString(readText('name', input.name, MAX_NAME_CHARS))}"`)
+  }
+  if (input.status !== undefined) {
+    if (input.status !== 'error') throw invalid('status')
+    conditions.push('status=error')
+  }
+
+  const minDurationMs = readDuration('minDurationMs', input.minDurationMs, options.maxWindowMs)
+  const maxDurationMs = readDuration('maxDurationMs', input.maxDurationMs, options.maxWindowMs)
+  if (minDurationMs !== undefined && maxDurationMs !== undefined && minDurationMs > maxDurationMs) {
+    throw invalid('minDurationMs')
+  }
+
+  const { limit = DEFAULT_SEARCH_LIMIT } = input
+  if (typeof limit !== 'number' || !isInteger(limit) || limit <= 0) throw invalid('limit')
+  if (limit > options.maxLimit) throw exceeded('limit')
+
+  return {
+    filter: conditions.length === 0 ? '{ }' : `{ ${joinConditions(conditions)} }`,
+    startSeconds: floor(from / 1000),
+    endSeconds: ceil(to / 1000),
+    limit,
+    minDurationMs,
+    maxDurationMs
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "tagValues": [
+    {
+      "type": "string",
+      "value": "svc-a"
+    }
+  ],
+  "metrics": {
+    "inspectedBytes": "17"
+  }
+}

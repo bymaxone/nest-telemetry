@@ -1,4 +1,222 @@
 {
+  "src/admin/admin-options.ts|iterate|array-destructure": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/admin-options.ts|iterate|for-of": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/admin-options.ts|method|.codePointAt": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/admin-options.ts|method|.includes": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/admin-options.ts|method|.map": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/admin-options.ts|method|.replace": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/admin-options.ts|method|.test": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/admin-options.ts|static|Object.fromEntries": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/admin.module.ts|iterate|spread": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/read-redaction.ts|iterate|new-Set": {
+    "count": 2,
+    "class": "guarded",
+    "iterates": ["add", "array"]
+  },
+  "src/admin/read-redaction.ts|method|.has": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.includes": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.indexOf": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.replace": {
+    "count": 3,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.slice": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.test": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.trim": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/search-query.ts|iterate|array-destructure": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/search-query.ts|iterate|for-of": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/search-query.ts|iterate|new-Set": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["add", "array"]
+  },
+  "src/admin/search-query.ts|method|.has": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/search-query.ts|method|.map": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/search-query.ts|method|.push": {
+    "count": 3,
+    "class": "guarded"
+  },
+  "src/admin/search-query.ts|method|.replace": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/search-query.ts|method|.some": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/store-client.ts|method|.get": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/store-client.ts|method|.push": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/store-client.ts|method|.toString": {
+    "count": 1,
+    "class": "inert",
+    "reason": "Serialises the query of a GET to the operator's own store; a replaced one alters the request that is sent, never a value that is returned or redacted."
+  },
+  "src/admin/trace-normalize.ts|iterate|array-destructure": {
+    "count": 2,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/trace-normalize.ts|iterate|for-of": {
+    "count": 10,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/trace-normalize.ts|iterate|spread": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["array", "set"]
+  },
+  "src/admin/trace-normalize.ts|method|.add": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.filter": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.flatMap": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.get": {
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.has": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.includes": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.map": {
+    "count": 9,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.padStart": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.push": {
+    "count": 4,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.slice": {
+    "count": 4,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.some": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.sort": {
+    "count": 2,
+    "class": "inert",
+    "reason": "Orders a list the query returns to the operator; a replaced sort changes the order of a view, never which fields are exposed, redacted or sent to the store."
+  },
+  "src/admin/trace-normalize.ts|method|.startsWith": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.test": {
+    "count": 4,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.toLowerCase": {
+    "count": 3,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.toString": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|static|Object.fromEntries": {
+    "count": 3,
+    "class": "guarded",
+    "iterates": ["array"]
+  },
+  "src/admin/trace-query.service.ts|method|.some": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-query.service.ts|method|.test": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/admin/trace-query.service.ts|method|.toLowerCase": {
+    "count": 1,
+    "class": "guarded"
+  },
   "src/nest/telemetry-shutdown.hook.ts|method|.catch": {
     "count": 1,
     "class": "inert",

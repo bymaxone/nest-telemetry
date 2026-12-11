@@ -1,0 +1,175 @@
+/**
+ * @fileoverview Tests the validation of a search and the single span filter built from it.
+ * @layer admin
+ */
+import { resolveAdminOptions } from './admin-options'
+import { escapeTraceQlString, parseSearchQuery } from './search-query'
+import { TraceQueryException } from './trace-query.exception'
+
+const options = resolveAdminOptions({ selector: { 'service.namespace': 'shop' } })
+const HOUR = 3_600_000
+const base = { from: 1_700_000_000_000, to: 1_700_000_000_000 + HOUR }
+
+/** The exception a call throws, or undefined. */
+function failure(run: () => unknown): TraceQueryException | undefined {
+  try {
+    run()
+  } catch (error) {
+    return error as TraceQueryException
+  }
+  return undefined
+}
+
+describe('escapeTraceQlString', () => {
+  it('escapes a backslash and a double quote and nothing else', () => {
+    // Scenario: only these two characters can end or bend a quoted TraceQL string.
+    expect(escapeTraceQlString('a"b\\c}|`')).toBe('a\\"b\\\\c}|`')
+  })
+})
+
+describe('parseSearchQuery', () => {
+  it('builds ONE span filter with the selector and the caller conditions together', () => {
+    // Scenario: a spanset AND would match one in-scope span and another span with the caller's
+    // condition; a single filter keeps both conditions on the same span.
+    const parsed = parseSearchQuery(
+      { ...base, service: 'api', name: 'GET /x', status: 'error', limit: 5 },
+      options
+    )
+    expect(parsed.filter).toBe(
+      '{ resource.service.namespace="shop" && resource.service.name="api" && name="GET /x" && status=error }'
+    )
+    expect(parsed.limit).toBe(5)
+    expect(parsed.startSeconds).toBe(1_700_000_000)
+    expect(parsed.endSeconds).toBe(1_700_003_600)
+  })
+
+  it('emits an empty filter when there is no selector and no condition, and a default limit', () => {
+    // Scenario: a bare range is valid; the default limit is 20.
+    const parsed = parseSearchQuery(base, resolveAdminOptions({}))
+    expect(parsed.filter).toBe('{ }')
+    expect(parsed.limit).toBe(20)
+    expect(parsed.minDurationMs).toBeUndefined()
+  })
+
+  it.each(['"', '\\', '}', '|', '`', '" } | { true', '\\"} || {'])(
+    'keeps the value %j inside one string literal for name and service',
+    (value) => {
+      // Scenario: the injection characters stay inside the quotes, so the filter keeps its shape.
+      for (const key of ['name', 'service'] as const) {
+        const { filter } = parseSearchQuery({ ...base, [key]: value }, options)
+        const literal = `"${escapeTraceQlString(value)}"`
+        expect(filter.endsWith(`${literal} }`)).toBe(true)
+        expect(filter.startsWith('{ resource.service.namespace="shop" && ')).toBe(true)
+      }
+    }
+  )
+
+  it('refuses a control character in a text and names the parameter', () => {
+    // Scenario: a newline cannot be escaped portably, so it is refused.
+    for (const key of ['name', 'service'] as const) {
+      const error = failure(() => parseSearchQuery({ ...base, [key]: 'a\nb' }, options))
+      expect(error?.code).toBe('telemetry.invalid_query')
+      expect(error?.getResponse()).toMatchObject({ details: { parameter: key } })
+    }
+  })
+
+  it('refuses a text that is empty, too long or not a string', () => {
+    // Scenario: name and service are short non-empty strings.
+    expect(failure(() => parseSearchQuery({ ...base, name: '' }, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+    expect(failure(() => parseSearchQuery({ ...base, name: 5 as never }, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+    expect(failure(() => parseSearchQuery({ ...base, name: 'x'.repeat(129) }, options))?.code).toBe(
+      'telemetry.limit_exceeded'
+    )
+    expect(
+      failure(() => parseSearchQuery({ ...base, service: 'x'.repeat(201) }, options))?.code
+    ).toBe('telemetry.limit_exceeded')
+  })
+
+  it('refuses a status other than error', () => {
+    // Scenario: only the error filter exists.
+    expect(failure(() => parseSearchQuery({ ...base, status: 'ok' as never }, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+  })
+
+  it('refuses a bad range: non-finite, reversed, empty, or wider than the window', () => {
+    // Scenario: the window bound is what sizes the store's work.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '1' as never, undefined as never]) {
+      expect(failure(() => parseSearchQuery({ from: bad, to: base.to }, options))?.code).toBe(
+        'telemetry.invalid_query'
+      )
+      expect(failure(() => parseSearchQuery({ from: base.from, to: bad }, options))?.code).toBe(
+        'telemetry.invalid_query'
+      )
+    }
+    expect(failure(() => parseSearchQuery({ from: base.to, to: base.from }, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+    expect(failure(() => parseSearchQuery({ from: 5, to: 5 }, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+    const wide = failure(() =>
+      parseSearchQuery({ from: base.from, to: base.from + 6 * HOUR + 1 }, options)
+    )
+    expect(wide?.code).toBe('telemetry.limit_exceeded')
+    expect(wide?.getResponse()).toMatchObject({ details: { parameter: 'to' } })
+    expect(() =>
+      parseSearchQuery({ from: base.from, to: base.from + 6 * HOUR }, options)
+    ).not.toThrow()
+  })
+
+  it('refuses a limit that is not a positive integer, and one above the maximum', () => {
+    // Scenario: refuse, never clamp.
+    for (const bad of [0, -1, 1.5, Number.NaN, '5' as never]) {
+      expect(failure(() => parseSearchQuery({ ...base, limit: bad }, options))?.code).toBe(
+        'telemetry.invalid_query'
+      )
+    }
+    expect(failure(() => parseSearchQuery({ ...base, limit: 101 }, options))?.code).toBe(
+      'telemetry.limit_exceeded'
+    )
+    expect(parseSearchQuery({ ...base, limit: 100 }, options).limit).toBe(100)
+  })
+
+  it('validates the duration filters and ties each to the window', () => {
+    // Scenario: a duration larger than the window can match nothing and only costs store work.
+    const ok = parseSearchQuery({ ...base, minDurationMs: 10, maxDurationMs: 500 }, options)
+    expect(ok.minDurationMs).toBe(10)
+    expect(ok.maxDurationMs).toBe(500)
+    for (const key of ['minDurationMs', 'maxDurationMs'] as const) {
+      for (const bad of [0, -1, 1.5, Number.NaN]) {
+        expect(failure(() => parseSearchQuery({ ...base, [key]: bad }, options))?.code).toBe(
+          'telemetry.invalid_query'
+        )
+      }
+      expect(failure(() => parseSearchQuery({ ...base, [key]: 6 * HOUR + 1 }, options))?.code).toBe(
+        'telemetry.limit_exceeded'
+      )
+    }
+    expect(
+      failure(() => parseSearchQuery({ ...base, minDurationMs: 9, maxDurationMs: 5 }, options))
+        ?.code
+    ).toBe('telemetry.invalid_query')
+  })
+
+  it('refuses a query that is not an object or has an unknown key', () => {
+    // Scenario: a caller cannot slip raw TraceQL in through an extra field.
+    expect(failure(() => parseSearchQuery(null as never, options))?.code).toBe(
+      'telemetry.invalid_query'
+    )
+    const error = failure(() => parseSearchQuery({ ...base, q: '{ true }' } as never, options))
+    expect(error?.code).toBe('telemetry.invalid_query')
+    expect(error?.getResponse()).toMatchObject({ details: { parameter: 'query' } })
+  })
+
+  it('rounds the range outward to whole seconds', () => {
+    // Scenario: the store takes seconds; a fraction must not shrink the asked range.
+    const parsed = parseSearchQuery({ from: 1500, to: 3500 }, resolveAdminOptions({}))
+    expect(parsed.startSeconds).toBe(1)
+    expect(parsed.endSeconds).toBe(4)
+  })
+})

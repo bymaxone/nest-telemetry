@@ -1,0 +1,56 @@
+/**
+ * @fileoverview The built-ins the trace query reads, captured when the module loads.
+ * @layer admin
+ *
+ * They live beside the query and not in `sdk/primordials` so that a bundle that never
+ * reads a trace does not carry them or read these globals at load. The same rule holds
+ * as there: nothing in `src/admin` reads a global binding after this module loaded.
+ */
+
+/** `TypeError`, for a configuration the module refuses when it registers. */
+export const NativeTypeError = TypeError
+
+/** `URL`, the constructor. */
+export const NativeURL = URL
+
+/** `URLSearchParams`, the constructor. */
+export const NativeURLSearchParams = URLSearchParams
+
+/** `TextDecoder`, the constructor. */
+export const NativeTextDecoder = TextDecoder
+
+/** `Map`, the constructor. */
+export const NativeMap = Map
+
+/** `Math.floor`. */
+export const floor = Math.floor
+
+/** `Math.ceil`. */
+export const ceil = Math.ceil
+
+/** `Number.isSafeInteger`. */
+export const isSafeInteger = Number.isSafeInteger
+
+/** `BigInt`, which turns a decimal text into a big integer. */
+export const toBigInt = BigInt
+
+/** `Buffer.concat`. */
+export const concatBuffers = Buffer.concat
+
+/** `Buffer.from`. */
+export const bufferFrom = Buffer.from
+
+/** `JSON.parse`. */
+export const parseJson = JSON.parse
+
+/** `Symbol.for`. */
+export const symbolFor = Symbol.for
+
+/** The global `fetch`, as it was when this module loaded: the trace query calls it when no `fetch` was injected. */
+export const globalFetch = fetch
+
+/** `AbortSignal.timeout`. */
+export const timeoutSignal = AbortSignal.timeout
+
+/** `AbortSignal.any`. */
+export const anySignal = AbortSignal.any

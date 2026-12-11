@@ -1,0 +1,205 @@
+/**
+ * @fileoverview Tests the bounded GET client: not configured, status mapping, the byte cap, the
+ * timeout and the rule that no failure quotes the address or the credential.
+ * @layer admin
+ */
+import { resolveAdminOptions, type AdminFetch } from './admin-options'
+import { StoreClient } from './store-client'
+import { TraceQueryException } from './trace-query.exception'
+
+/** A fetch that answers with a fixed response and records how it was called. */
+function respond(response: () => Response): { fetch: AdminFetch; calls: [string, unknown][] } {
+  const calls: [string, unknown][] = []
+  const fetch: AdminFetch = (url, init) => {
+    calls.push([url, init])
+    return Promise.resolve(response())
+  }
+  return { fetch, calls }
+}
+
+/** The exception a promise rejects with. */
+async function rejection(run: Promise<unknown>): Promise<TraceQueryException> {
+  try {
+    await run
+  } catch (error) {
+    return error as TraceQueryException
+  }
+  throw new Error('expected a rejection')
+}
+
+const json = (value: unknown, status = 200): Response =>
+  new Response(JSON.stringify(value), { status })
+
+describe('StoreClient', () => {
+  it('refuses with not_configured and sends nothing when there is no store address', async () => {
+    // Scenario: an unset storeUrl is a valid registration that refuses every read.
+    const { fetch, calls } = respond(() => json({}))
+    const client = new StoreClient(resolveAdminOptions({ fetch }))
+    expect((await rejection(client.getJson('/ready', {}, {}))).code).toBe(
+      'telemetry.not_configured'
+    )
+    expect(calls).toHaveLength(0)
+  })
+
+  it('requests the constant path with the query, the credential and a signal', async () => {
+    // Scenario: the URL is the base plus the path plus an encoded query; the header is sent.
+    const { fetch, calls } = respond(() => json({ ok: 1 }))
+    const client = new StoreClient(
+      resolveAdminOptions({ storeUrl: 'http://tempo:3200/', authorization: 'Bearer t', fetch })
+    )
+    await expect(
+      client.getJson('/api/search', { q: '{ a="b c" }', limit: '5' }, {})
+    ).resolves.toEqual({
+      ok: 1
+    })
+    const [url, init] = calls[0] as [
+      string,
+      { headers: Record<string, string>; signal: AbortSignal }
+    ]
+    expect(url).toBe('http://tempo:3200/api/search?q=%7B+a%3D%22b+c%22+%7D&limit=5')
+    expect(init.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer t' })
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('sends no Authorization header when none is configured', async () => {
+    // Scenario: the header exists only when the host set a credential.
+    const { fetch, calls } = respond(() => json({}))
+    await new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch })).getJson(
+      '/ready',
+      {},
+      {}
+    )
+    expect((calls[0]?.[1] as { headers: Record<string, string> }).headers).toEqual({
+      Accept: 'application/json'
+    })
+  })
+
+  it('uses the platform fetch, as read when the library loaded, when none is injected', async () => {
+    // Scenario: with no injected fetch the global one runs; an aborted signal makes it reject before any socket.
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://127.0.0.1:9' }))
+    const error = await rejection(
+      client.getJson('/ready', {}, { signal: AbortSignal.abort(new Error('stop')) })
+    )
+    expect(error.code).toBe('telemetry.store_unavailable')
+    expect((error.cause as Error).message).toBe('stop')
+  })
+
+  it.each([400, 401, 404, 422, 500, 503])(
+    'maps status %i to store_unavailable and quotes neither the body nor the address',
+    async (status) => {
+      // Scenario: every non-2xx is the store's problem; its text never reaches the caller.
+      const { fetch } = respond(
+        () => new Response('secret tempo error at http://10.9.9.9:3200', { status })
+      )
+      const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://tempo:3200', fetch }))
+      const error = await rejection(client.getJson('/ready', {}, {}))
+      expect(error.code).toBe('telemetry.store_unavailable')
+      expect(JSON.stringify(error.getResponse())).not.toMatch(/10\.9\.9\.9|tempo:3200|secret/)
+    }
+  )
+
+  it('returns undefined for a 404 when the caller asks for it, and only then', async () => {
+    // Scenario: only a trace read treats 404 as a typed not-found.
+    const { fetch } = respond(() => new Response('', { status: 404 }))
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    await expect(client.getJson('/x', {}, { notFoundIsUndefined: true })).resolves.toBeUndefined()
+    expect((await rejection(client.getJson('/x', {}, {}))).code).toBe('telemetry.store_unavailable')
+  })
+
+  it('maps a rejected fetch to store_unavailable and keeps the cause', async () => {
+    // Scenario: a refused connection never leaks its address.
+    const cause = new Error('connect ECONNREFUSED 10.1.1.1:3200')
+    const fetch: AdminFetch = () => Promise.reject(cause)
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    const error = await rejection(client.getJson('/ready', {}, {}))
+    expect(error.code).toBe('telemetry.store_unavailable')
+    expect(error.cause).toBe(cause)
+  })
+
+  it('maps a body that is not JSON to store_unavailable', async () => {
+    // Scenario: HTML from a proxy is not a trace.
+    const { fetch } = respond(() => new Response('<html>', { status: 200 }))
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    expect((await rejection(client.getJson('/ready', {}, {}))).code).toBe(
+      'telemetry.store_unavailable'
+    )
+  })
+
+  it('maps a response with no body to store_unavailable', async () => {
+    // Scenario: an empty 200 has no JSON to parse.
+    const { fetch } = respond(() => new Response(null, { status: 200 }))
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    expect((await rejection(client.getJson('/ready', {}, {}))).code).toBe(
+      'telemetry.store_unavailable'
+    )
+  })
+
+  it('refuses a response whose declared length is above the cap, without reading it', async () => {
+    // Scenario: content-length above maxResponseBytes fails before any byte is read.
+    const body = new ReadableStream<Uint8Array>()
+    const getReader = jest.spyOn(body, 'getReader')
+    const { fetch } = respond(
+      () => new Response(body, { status: 200, headers: { 'content-length': '5000000' } })
+    )
+    const client = new StoreClient(
+      resolveAdminOptions({ storeUrl: 'http://t:1', fetch, maxResponseBytes: 1024 })
+    )
+    expect((await rejection(client.getJson('/x', {}, {}))).code).toBe('telemetry.store_unavailable')
+    expect(getReader).not.toHaveBeenCalled()
+  })
+
+  it('stops a streamed body at the cap even when it declares no length', async () => {
+    // Scenario: a chunked body is counted as it arrives and the stream is cancelled.
+    let cancelled = false
+    const chunk = new Uint8Array(600)
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller): void {
+        controller.enqueue(chunk)
+      },
+      cancel(): void {
+        cancelled = true
+      }
+    })
+    const { fetch } = respond(() => new Response(body, { status: 200 }))
+    const client = new StoreClient(
+      resolveAdminOptions({ storeUrl: 'http://t:1', fetch, maxResponseBytes: 1024 })
+    )
+    expect((await rejection(client.getJson('/x', {}, {}))).code).toBe('telemetry.store_unavailable')
+    expect(cancelled).toBe(true)
+  })
+
+  it('accepts a body of exactly the cap', async () => {
+    // Scenario: the cap is inclusive.
+    const text = JSON.stringify({ a: 'x'.repeat(20) })
+    const { fetch } = respond(() => new Response(text, { status: 200 }))
+    const client = new StoreClient(
+      resolveAdminOptions({ storeUrl: 'http://t:1', fetch, maxResponseBytes: text.length })
+    )
+    await expect(client.getJson('/x', {}, {})).resolves.toEqual({ a: 'x'.repeat(20) })
+  })
+
+  it('aborts a request that exceeds the timeout', async () => {
+    // Scenario: a store that never answers is cut off by the signal.
+    const fetch: AdminFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason))
+      })
+    const client = new StoreClient(
+      resolveAdminOptions({ storeUrl: 'http://t:1', fetch, timeoutMs: 20 })
+    )
+    expect((await rejection(client.getJson('/x', {}, {}))).code).toBe('telemetry.store_unavailable')
+  })
+
+  it('aborts when the caller signal aborts', async () => {
+    // Scenario: a caller that gives up releases the request.
+    const fetch: AdminFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason))
+      })
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    const controller = new AbortController()
+    const pending = rejection(client.getJson('/x', {}, { signal: controller.signal }))
+    controller.abort()
+    expect((await pending).code).toBe('telemetry.store_unavailable')
+  })
+})

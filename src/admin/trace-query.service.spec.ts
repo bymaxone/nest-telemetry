@@ -1,0 +1,245 @@
+/**
+ * @fileoverview Tests the service: which paths it requests, the typed not-found, the id check and
+ * describeConfig.
+ * @layer admin
+ */
+import { resolveAdminOptions, ADMIN_CEILINGS, type AdminFetch } from './admin-options'
+import { TraceQueryService } from './trace-query.service'
+import { TraceQueryException } from './trace-query.exception'
+
+const TRACE = '0af7651916cd43dd8448eb211c80319c'
+
+function service(
+  answers: (url: string) => Response,
+  extra: Parameters<typeof resolveAdminOptions>[0] = {}
+): { service: TraceQueryService; urls: string[] } {
+  const urls: string[] = []
+  const fetch: AdminFetch = (url) => {
+    urls.push(url)
+    return Promise.resolve(answers(url))
+  }
+  return {
+    service: new TraceQueryService(
+      resolveAdminOptions({ storeUrl: 'http://t:3200', fetch, ...extra })
+    ),
+    urls
+  }
+}
+
+const json = (value: unknown, status = 200): Response =>
+  new Response(JSON.stringify(value), { status })
+
+async function rejection(run: Promise<unknown>): Promise<TraceQueryException> {
+  try {
+    await run
+  } catch (error) {
+    return error as TraceQueryException
+  }
+  throw new Error('expected a rejection')
+}
+
+describe('TraceQueryService.searchTraces', () => {
+  it('requests the search path with the one filter, the range and spss 1', async () => {
+    // Scenario: the request carries only values this library built.
+    const { service: svc, urls } = service(
+      () => json({ traces: [{ traceID: TRACE, startTimeUnixNano: '1700000000000000000' }] }),
+      {
+        selector: { 'service.namespace': 'shop' }
+      }
+    )
+    const hits = await svc.searchTraces({
+      from: 1_700_000_000_000,
+      to: 1_700_000_060_000,
+      status: 'error',
+      minDurationMs: 5
+    })
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.hasError).toBe(true)
+    const url = new URL(urls[0] ?? '')
+    expect(url.pathname).toBe('/api/search')
+    expect(url.searchParams.get('q')).toBe('{ resource.service.namespace="shop" && status=error }')
+    expect(url.searchParams.get('start')).toBe('1700000000')
+    expect(url.searchParams.get('end')).toBe('1700000060')
+    expect(url.searchParams.get('limit')).toBe('20')
+    expect(url.searchParams.get('spss')).toBe('1')
+    expect(url.searchParams.get('minDuration')).toBe('5ms')
+    expect(url.searchParams.has('maxDuration')).toBe(false)
+  })
+
+  it('reports the trace root only when no selector narrows the search', async () => {
+    // Scenario: the store names the root of the whole trace, so a scoped service withholds it.
+    const body = {
+      traces: [
+        {
+          traceID: TRACE,
+          rootServiceName: 'api',
+          rootTraceName: 'GET /',
+          startTimeUnixNano: '1700000000000000000'
+        }
+      ]
+    }
+    const open = await service(() => json(body)).service.searchTraces({ from: 0, to: 1000 })
+    const scoped = await service(() => json(body), {
+      selector: { 'service.namespace': 'shop' }
+    }).service.searchTraces({ from: 0, to: 1000 })
+    expect(open[0]).toMatchObject({ rootService: 'api', rootName: 'GET /' })
+    expect(scoped[0]).toMatchObject({ rootService: null, rootName: null })
+  })
+
+  it('sends maxDuration when asked and refuses before any request when the query is invalid', async () => {
+    // Scenario: validation runs first; an invalid query costs the store nothing.
+    const { service: svc, urls } = service(() => json({ traces: [] }))
+    await svc.searchTraces({ from: 0, to: 1000, maxDurationMs: 9 })
+    expect(new URL(urls[0] ?? '').searchParams.get('maxDuration')).toBe('9ms')
+    expect((await rejection(svc.searchTraces({ from: 5, to: 1 }))).code).toBe(
+      'telemetry.invalid_query'
+    )
+    expect(urls).toHaveLength(1)
+  })
+})
+
+describe('TraceQueryService.listServices', () => {
+  it('passes the same single filter as q and returns sorted names', async () => {
+    // Scenario: the service list is narrowed by the selector in the store.
+    const { service: svc, urls } = service(
+      () =>
+        json({
+          tagValues: [
+            { type: 'string', value: 'b' },
+            { type: 'string', value: 'a' }
+          ]
+        }),
+      { selector: { 'service.namespace': 'shop' } }
+    )
+    await expect(svc.listServices({ from: 0, to: 1000 })).resolves.toEqual(['a', 'b'])
+    const url = new URL(urls[0] ?? '')
+    expect(url.pathname).toBe('/api/v2/search/tag/resource.service.name/values')
+    expect(url.searchParams.get('q')).toBe('{ resource.service.namespace="shop" }')
+    expect(url.searchParams.get('limit')).toBe('200')
+  })
+
+  it('validates its range like a search', async () => {
+    // Scenario: a service list obeys the same window bound.
+    const { service: svc } = service(() => json({}))
+    expect((await rejection(svc.listServices({ from: 0, to: 7 * 24 * 3_600_000 }))).code).toBe(
+      'telemetry.limit_exceeded'
+    )
+    expect((await rejection(svc.listServices(undefined as never))).code).toBe(
+      'telemetry.invalid_query'
+    )
+  })
+})
+
+describe('TraceQueryService.getTrace', () => {
+  const body = {
+    trace: {
+      resourceSpans: [
+        {
+          resource: { attributes: [] },
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  spanId: '00f067aa0ba902b7',
+                  name: 'op',
+                  startTimeUnixNano: '1',
+                  endTimeUnixNano: '2'
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+
+  it('requests the trace path with the lowercase id and returns the view', async () => {
+    // Scenario: an upper-case id is accepted and lowered.
+    const { service: svc, urls } = service(() => json(body))
+    const view = await svc.getTrace(TRACE.toUpperCase())
+    expect(view.traceId).toBe(TRACE)
+    expect(urls[0]).toBe(`http://t:3200/api/v2/traces/${TRACE}`)
+  })
+
+  it.each(['', 'abc', 'g'.repeat(32), `${TRACE}0`, '../etc', `${TRACE}?x=1`, 5])(
+    'refuses the id %j before any request',
+    async (id) => {
+      // Scenario: only 32 hex characters can reach the path.
+      const { service: svc, urls } = service(() => json(body))
+      expect((await rejection(svc.getTrace(id as string))).code).toBe('telemetry.invalid_query')
+      expect(urls).toHaveLength(0)
+    }
+  )
+
+  it('answers trace_not_found for a 404, an empty trace and an out-of-scope trace alike', async () => {
+    // Scenario: no existence oracle; the three failures have the same code, status and body.
+    const missing = service(() => new Response('', { status: 404 })).service
+    const empty = service(() => json({ trace: { resourceSpans: [] } })).service
+    const hidden = service(() => json(body), {
+      selector: { 'service.namespace': 'nobody' }
+    }).service
+    const errors = await Promise.all(
+      [missing, empty, hidden].map((svc) => rejection(svc.getTrace(TRACE)))
+    )
+    for (const error of errors) {
+      expect(error.code).toBe('telemetry.trace_not_found')
+      expect(error.getStatus()).toBe(404)
+      expect(error.getResponse()).toEqual(errors[0]?.getResponse())
+    }
+  })
+
+  it('maps a store failure to store_unavailable, not to not-found', async () => {
+    // Scenario: a 500 must not look like a missing trace.
+    const { service: svc } = service(() => new Response('', { status: 500 }))
+    expect((await rejection(svc.getTrace(TRACE))).code).toBe('telemetry.store_unavailable')
+  })
+})
+
+describe('TraceQueryService.isStoreReachable and describeConfig', () => {
+  it('probes readiness and answers a boolean without throwing', async () => {
+    // Scenario: a probe never throws; it says whether the store is ready.
+    expect(await service(() => json({})).service.isStoreReachable()).toBe(true)
+    expect(await service(() => new Response('', { status: 503 })).service.isStoreReachable()).toBe(
+      false
+    )
+    const none = new TraceQueryService(resolveAdminOptions({}))
+    expect(await none.isStoreReachable()).toBe(false)
+  })
+
+  it('reads readiness as text, not JSON', async () => {
+    // Scenario: /ready answers plain text "ready".
+    const { service: svc, urls } = service(() => new Response('ready', { status: 200 }))
+    expect(await svc.isStoreReachable()).toBe(true)
+    expect(urls[0]).toBe('http://t:3200/ready')
+  })
+
+  it('describes every bound and never the address or the credential', () => {
+    // Scenario: describeConfig is safe to expose.
+    const svc = new TraceQueryService(
+      resolveAdminOptions({
+        storeUrl: 'http://secret-host:3200',
+        authorization: 'Bearer s3cret',
+        selector: { 'service.namespace': 'shop' },
+        retentionHours: 48
+      })
+    )
+    const config = svc.describeConfig()
+    expect(config).toMatchObject({
+      isStoreConfigured: true,
+      selectorKeys: ['service.namespace'],
+      retentionHours: 48,
+      maxWindowMs: 6 * 3_600_000,
+      maxLimit: 100,
+      defaultLimit: 20,
+      maxSpans: 2000,
+      includeExceptionStacks: false,
+      ceilings: ADMIN_CEILINGS
+    })
+    expect(JSON.stringify(config)).not.toMatch(/secret|shop/)
+    expect(new TraceQueryService(resolveAdminOptions({})).describeConfig()).toMatchObject({
+      isStoreConfigured: false,
+      retentionHours: null,
+      selectorKeys: []
+    })
+  })
+})
