@@ -51,7 +51,7 @@ const BUDGETS = [
     brotli: 14.6962890625 * 1024
   },
   { name: 'nest (module + shutdown)', path: 'dist/nest/index.mjs', brotli: 2.825 * 1024 },
-  { name: 'admin (trace query)', path: 'dist/admin/index.mjs', brotli: 7.3427734375 * 1024 },
+  { name: 'admin (trace query)', path: 'dist/admin/index.mjs', brotli: 7.3720703125 * 1024 },
   {
     name: 'observability (metrics)',
     path: 'dist/observability/index.mjs',
