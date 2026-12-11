@@ -144,14 +144,12 @@ function flatten(value: unknown): string | undefined {
  * Reads an attribute list into an ordered list of unique keys and full-length strings.
  *
  * @param list - The OTLP attribute list.
- * @param limit - How many entries to keep.
  * @returns The entries in store order.
  */
-function readEntries(list: unknown, limit: number): [string, string][] {
+function readEntries(list: unknown): [string, string][] {
   const seen = new NativeSet<string>()
   const entries: [string, string][] = []
   for (const item of asList(list)) {
-    if (entries.length >= limit) break
     const pair = asDict(item)
     const key = own(pair, 'key')
     const flat = flatten(own(pair, 'value'))
@@ -170,13 +168,17 @@ function readEntries(list: unknown, limit: number): [string, string][] {
  * @returns The attributes as strings.
  */
 function readAttributes(list: unknown, options: ResolvedAdminOptions): Record<string, string> {
-  const entries = readEntries(list, options.maxAttributes)
-  const all = fromEntries(entries)
+  // The redaction context is every attribute of the span: the cap bounds what is returned, and a
+  // statement kept while its `db.system` was cut must still be recognised as a Redis payload.
+  const every = readEntries(list)
+  const all = fromEntries(every)
   return fromEntries(
-    entries.map(([key, value]) => [
-      key,
-      redactReadAttribute(key, value, all).slice(0, options.maxAttributeValueChars)
-    ])
+    every
+      .slice(0, options.maxAttributes)
+      .map(([key, value]) => [
+        key,
+        redactReadAttribute(key, value, all).slice(0, options.maxAttributeValueChars)
+      ])
   )
 }
 
@@ -245,10 +247,7 @@ function collectSpans(trace: Dict, options: ResolvedAdminOptions): RawSpan[] {
   const selector = entries(options.selector)
   for (const group of asList(own(trace, 'resourceSpans')).map(asDict)) {
     const attributes = new NativeMap<string, string>()
-    for (const [key, value] of readEntries(
-      own(asDict(own(group, 'resource')), 'attributes'),
-      Infinity
-    ))
+    for (const [key, value] of readEntries(own(asDict(own(group, 'resource')), 'attributes')))
       attributes.set(key, value)
     if (selector.some(([key, value]) => attributes.get(key) !== value)) continue
     const service = attributes.get('service.name') ?? null

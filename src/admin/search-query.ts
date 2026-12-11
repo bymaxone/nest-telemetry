@@ -133,6 +133,31 @@ function readDuration(parameter: string, value: unknown, windowMs: number): numb
 }
 
 /**
+ * Reads the two duration bounds and refuses them when a selector scopes the search.
+ *
+ * @param input - What the caller asked for.
+ * @param options - The resolved options.
+ * @returns The bounds in milliseconds, each undefined when not given.
+ */
+function readDurations(
+  input: SearchTracesQuery,
+  options: ResolvedAdminOptions
+): { minDurationMs: number | undefined; maxDurationMs: number | undefined } {
+  const minDurationMs = readDuration('minDurationMs', input.minDurationMs, options.maxWindowMs)
+  const maxDurationMs = readDuration('maxDurationMs', input.maxDurationMs, options.maxWindowMs)
+  // The store applies a duration bound to the whole trace, so under a selector it would answer for
+  // spans outside the scope: the caller could read that duration back by bisecting the bound.
+  if (keys(options.selector).length > 0) {
+    if (minDurationMs !== undefined) throw invalid('minDurationMs')
+    if (maxDurationMs !== undefined) throw invalid('maxDurationMs')
+  }
+  if (minDurationMs !== undefined && maxDurationMs !== undefined && minDurationMs > maxDurationMs) {
+    throw invalid('minDurationMs')
+  }
+  return { minDurationMs, maxDurationMs }
+}
+
+/**
  * Validates a search against the options and builds its span filter.
  *
  * @param input - What the caller asked for.
@@ -168,11 +193,7 @@ export function parseSearchQuery(
     conditions.push('status=error')
   }
 
-  const minDurationMs = readDuration('minDurationMs', input.minDurationMs, options.maxWindowMs)
-  const maxDurationMs = readDuration('maxDurationMs', input.maxDurationMs, options.maxWindowMs)
-  if (minDurationMs !== undefined && maxDurationMs !== undefined && minDurationMs > maxDurationMs) {
-    throw invalid('minDurationMs')
-  }
+  const { minDurationMs, maxDurationMs } = readDurations(input, options)
 
   const { limit = DEFAULT_SEARCH_LIMIT } = input
   if (typeof limit !== 'number' || !isInteger(limit) || limit <= 0) throw invalid('limit')

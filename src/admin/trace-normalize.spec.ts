@@ -279,6 +279,24 @@ describe('normalizeTrace', () => {
     })
   })
 
+  it('judges a Redis statement by every attribute of the span, not only the ones kept', () => {
+    // Scenario: with maxAttributes 1 the statement is kept and db.system is cut; the payload must still go.
+    const capped = resolveAdminOptions({ maxAttributes: 1 })
+    const view = normalizeTrace(
+      body([
+        {
+          attrs: svc('api'),
+          spans: [
+            span({ attributes: [str('db.statement', 'SET key secret'), str('db.system', 'redis')] })
+          ]
+        }
+      ]),
+      TRACE,
+      capped
+    )
+    expect(view?.spans[0]?.attributes).toEqual({ 'db.statement': 'SET' })
+  })
+
   it('returns only the service name of the resource, never its other attributes', () => {
     // Scenario: resource attributes can carry hosts, pods and environment.
     const view = normalizeTrace(

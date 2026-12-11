@@ -137,23 +137,34 @@ describe('parseSearchQuery', () => {
 
   it('validates the duration filters and ties each to the window', () => {
     // Scenario: a duration larger than the window can match nothing and only costs store work.
-    const ok = parseSearchQuery({ ...base, minDurationMs: 10, maxDurationMs: 500 }, options)
+    const open = resolveAdminOptions({})
+    const ok = parseSearchQuery({ ...base, minDurationMs: 10, maxDurationMs: 500 }, open)
     expect(ok.minDurationMs).toBe(10)
     expect(ok.maxDurationMs).toBe(500)
     for (const key of ['minDurationMs', 'maxDurationMs'] as const) {
       for (const bad of [0, -1, 1.5, Number.NaN]) {
-        expect(failure(() => parseSearchQuery({ ...base, [key]: bad }, options))?.code).toBe(
+        expect(failure(() => parseSearchQuery({ ...base, [key]: bad }, open))?.code).toBe(
           'telemetry.invalid_query'
         )
       }
-      expect(failure(() => parseSearchQuery({ ...base, [key]: 6 * HOUR + 1 }, options))?.code).toBe(
+      expect(failure(() => parseSearchQuery({ ...base, [key]: 6 * HOUR + 1 }, open))?.code).toBe(
         'telemetry.limit_exceeded'
       )
     }
     expect(
-      failure(() => parseSearchQuery({ ...base, minDurationMs: 9, maxDurationMs: 5 }, options))
-        ?.code
+      failure(() => parseSearchQuery({ ...base, minDurationMs: 9, maxDurationMs: 5 }, open))?.code
     ).toBe('telemetry.invalid_query')
+  })
+
+  it('refuses a duration filter when a selector scopes the search', () => {
+    // Scenario: the store applies the duration to the whole trace, so a scoped caller could read it back.
+    const scoped = resolveAdminOptions({ selector: { 'service.namespace': 'shop' } })
+    for (const key of ['minDurationMs', 'maxDurationMs'] as const) {
+      const error = failure(() => parseSearchQuery({ ...base, [key]: 10 }, scoped))
+      expect(error?.code).toBe('telemetry.invalid_query')
+      expect(error?.getResponse()).toMatchObject({ details: { parameter: key } })
+    }
+    expect(parseSearchQuery(base, scoped).minDurationMs).toBeUndefined()
   })
 
   it('refuses a query that is not an object or has an unknown key', () => {

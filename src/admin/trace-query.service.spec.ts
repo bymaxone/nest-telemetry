@@ -50,8 +50,7 @@ describe('TraceQueryService.searchTraces', () => {
     const hits = await svc.searchTraces({
       from: 1_700_000_000_000,
       to: 1_700_000_060_000,
-      status: 'error',
-      minDurationMs: 5
+      status: 'error'
     })
     expect(hits).toHaveLength(1)
     expect(hits[0]?.hasError).toBe(true)
@@ -62,8 +61,22 @@ describe('TraceQueryService.searchTraces', () => {
     expect(url.searchParams.get('end')).toBe('1700000060')
     expect(url.searchParams.get('limit')).toBe('20')
     expect(url.searchParams.get('spss')).toBe('1')
-    expect(url.searchParams.get('minDuration')).toBe('5ms')
+    expect(url.searchParams.has('minDuration')).toBe(false)
     expect(url.searchParams.has('maxDuration')).toBe(false)
+  })
+
+  it('sends the duration bounds when no selector scopes the search', async () => {
+    // Scenario: without a selector the store's whole-trace duration is the caller's own data.
+    const { service: svc, urls } = service(() => json({ traces: [] }))
+    await svc.searchTraces({
+      from: 1_700_000_000_000,
+      to: 1_700_000_060_000,
+      minDurationMs: 5,
+      maxDurationMs: 90
+    })
+    const url = new URL(urls[0] ?? '')
+    expect(url.searchParams.get('minDuration')).toBe('5ms')
+    expect(url.searchParams.get('maxDuration')).toBe('90ms')
   })
 
   it('reports the trace root only when no selector narrows the search', async () => {
