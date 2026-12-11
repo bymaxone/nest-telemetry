@@ -30,6 +30,7 @@
     "break": 100
   },
   "concurrency": 4,
+  "maxTestRunnerReuse": 2,
   "timeoutMS": 30000,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json",

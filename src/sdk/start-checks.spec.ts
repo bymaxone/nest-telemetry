@@ -1,6 +1,6 @@
 /**
  * @fileoverview Tests the checks `startTelemetry` runs on the environment before it builds the SDK: the
- * winston transport check and the sampler ratio check, each with the SDK packages replaced by doubles.
+ * winston transport, sampler ratio and exception text checks, each with the SDK packages replaced by doubles.
  * @layer sdk
  */
 import { clearHandle, clearPendingStart } from './handle'

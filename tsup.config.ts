@@ -14,7 +14,7 @@ const common = {
     /^@nestjs\//,
     /^@opentelemetry\//,
     /^@bymax-one\/nest-core/,
-    'prom-client',
+    /^@prometheus-io\/client/,
     'reflect-metadata',
     'rxjs'
   ],
@@ -34,6 +34,6 @@ export default defineConfig([
   { ...common, dts: { only: true }, entry: { 'register/index': 'src/register/index.ts' } },
   // NestJS module and shutdown provider.
   { ...common, entry: { 'nest/index': 'src/nest/index.ts' } },
-  // Metrics contributor for `@bymax-one/nest-core`; `prom-client` and the core package are optional peers.
+  // Metrics contributor for `@bymax-one/nest-core`; `@prometheus-io/client` and the core package are optional peers.
   { ...common, entry: { 'observability/index': 'src/observability/index.ts' } }
 ])

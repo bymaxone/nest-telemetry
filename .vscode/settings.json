@@ -24,7 +24,7 @@
   "[yaml]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[markdown]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
 
-  // ESLint 9 flat config (eslint.config.mjs).
+  // ESLint 10 flat config (eslint.config.mjs).
   "eslint.useFlatConfig": true,
   "eslint.workingDirectories": [{ "mode": "auto" }],
 

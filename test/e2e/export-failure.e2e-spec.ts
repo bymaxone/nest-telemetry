@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 
 import { context, propagation, trace } from '@opentelemetry/api'
-import { Registry } from 'prom-client'
+import { Registry } from '@prometheus-io/client'
 
 import { shutdownTelemetry, startTelemetry } from '@bymax-one/nest-telemetry'
 import {

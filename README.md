@@ -82,14 +82,14 @@ Install it with the OpenTelemetry peers you use: the command is in [Quick Start]
 
 One package, separate entry points. Import only what your app needs:
 
-| Subpath           | Import                                    | Purpose                                                                                                                                                                                       |                   Dependencies                   |
-| ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------: |
-| **SDK**           | `@bymax-one/nest-telemetry`               | `startTelemetry`, `shutdownTelemetry`, `ignorePaths`, `DEFAULT_REDACTED_QUERY_PARAMS`, types                                                                                                  |               OpenTelemetry peers                |
-| **Register**      | `@bymax-one/nest-telemetry/register`      | The preload for `node --import`; importing it runs it, and it exports nothing                                                                                                                 |               OpenTelemetry peers                |
-| **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                    NestJS 12                     |
-| **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 12, `@bymax-one/nest-core`, `prom-client` |
+| Subpath           | Import                                    | Purpose                                                                                                                                                                                       |                        Dependencies                        |
+| ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------: |
+| **SDK**           | `@bymax-one/nest-telemetry`               | `startTelemetry`, `shutdownTelemetry`, `ignorePaths`, `DEFAULT_REDACTED_QUERY_PARAMS`, types                                                                                                  |                    OpenTelemetry peers                     |
+| **Register**      | `@bymax-one/nest-telemetry/register`      | The preload for `node --import`; importing it runs it, and it exports nothing                                                                                                                 |                    OpenTelemetry peers                     |
+| **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                         NestJS 12                          |
+| **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 12, `@bymax-one/nest-core`, `@prometheus-io/client` |
 
-The SDK entry and `./register` import no `@nestjs/*` package; only `./nest` and `./observability` do. `./observability` is optional: it needs `@bymax-one/nest-core` and `prom-client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` the SDK, Nest and observability entries; requiring `./register` throws `ERR_REQUIRE_ASYNC_MODULE`.
+The SDK entry and `./register` import no `@nestjs/*` package; only `./nest` and `./observability` do. `./observability` is optional: it needs `@bymax-one/nest-core` and `@prometheus-io/client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` the SDK, Nest and observability entries; requiring `./register` throws `ERR_REQUIRE_ASYNC_MODULE`.
 
 ---
 
@@ -289,7 +289,7 @@ At start the library warns once, with `BYMAX_TELEMETRY_WINSTON_TRANSPORT_MISSING
 
 ### Metrics
 
-With `@bymax-one/nest-core` and `prom-client` installed, the application can publish how many span exports failed. Provide `TelemetryMetrics` from `@bymax-one/nest-telemetry/observability` in any module; `BymaxCoreModule` finds it and hands it the registry its scrape endpoint serves, only when its metrics feature is on. With metrics off, nothing is created.
+With `@bymax-one/nest-core` and `@prometheus-io/client` installed, the application can publish how many span exports failed. Provide `TelemetryMetrics` from `@bymax-one/nest-telemetry/observability` in any module; `BymaxCoreModule` finds it and hands it the registry its scrape endpoint serves, only when its metrics feature is on. With metrics off, nothing is created.
 
 ```ts
 import { Module } from '@nestjs/common'
@@ -368,7 +368,7 @@ Every `@opentelemetry/*` package is an optional peer. The `0.x` packages break b
 | `@opentelemetry/resources`                  | `^3.1.0`   |
 | `@opentelemetry/auto-instrumentations-node` | `^0.84.1`  |
 
-The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.1.0`, `prom-client` `^15.0.0`, `@nestjs/common` `^12.6.0`, `@nestjs/core` `^12.6.0`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
+The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.8.0`, `@prometheus-io/client` `^0.16.1`, `@nestjs/common` `^12.6.0`, `@nestjs/core` `^12.6.0`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
 
 A caret on a `0.x` version allows patch releases only, so each OpenTelemetry minor needs a release of this package to widen the range. That is a human decision: a weekly job runs the unit and end-to-end suites, the build and the tarball checks against the newest release of every OpenTelemetry package, ignoring the lockfile, and opens an issue when they fail. A range is widened in a pull request after the job passes against the new generation. Dependabot groups the OpenTelemetry packages, so they move as one set.
 

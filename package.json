@@ -84,7 +84,7 @@
     ]
   },
   "peerDependencies": {
-    "@bymax-one/nest-core": "^1.1.0",
+    "@bymax-one/nest-core": "^1.8.0",
     "@nestjs/common": "^12.6.0",
     "@nestjs/core": "^12.6.0",
     "@opentelemetry/api": "^1.10.0",
@@ -94,7 +94,7 @@
     "@opentelemetry/resources": "^3.1.0",
     "@opentelemetry/sdk-node": "^0.302.0",
     "@opentelemetry/sdk-trace": "^3.1.0",
-    "prom-client": "^15.0.0",
+    "@prometheus-io/client": "^0.16.1",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0"
   },
@@ -129,7 +129,7 @@
     "@opentelemetry/sdk-trace": {
       "optional": true
     },
-    "prom-client": {
+    "@prometheus-io/client": {
       "optional": true
     },
     "reflect-metadata": {
@@ -141,7 +141,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@bymax-one/nest-core": "1.7.4",
+    "@bymax-one/nest-core": "1.8.0",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
@@ -159,6 +159,7 @@
     "@opentelemetry/sdk-node": "^0.302.0",
     "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/winston-transport": "0.35.0",
+    "@prometheus-io/client": "0.16.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/jest-runner": "^10.1.1",
     "@stryker-mutator/typescript-checker": "^10.1.1",
@@ -184,7 +185,6 @@
     "mysql2": "3.26.4",
     "pino": "10.4.0",
     "prettier": "^3.10.2",
-    "prom-client": "15.1.3",
     "redis": "^6.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.0",

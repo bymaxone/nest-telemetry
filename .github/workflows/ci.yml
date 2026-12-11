@@ -36,7 +36,7 @@ jobs:
         @bymax-one/nest-core @nestjs/common @nestjs/core @opentelemetry/api
         @opentelemetry/auto-instrumentations-node
         @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation
-        @opentelemetry/resources @opentelemetry/sdk-node @opentelemetry/sdk-trace prom-client
+        @opentelemetry/resources @opentelemetry/sdk-node @opentelemetry/sdk-trace @prometheus-io/client
       run-mutation: true
       mutation-inventory: enforce
       # Nest ships ES modules, and Jest loads them only with this flag.
