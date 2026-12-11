@@ -244,9 +244,12 @@ function collectSpans(trace: Dict, options: ResolvedAdminOptions): RawSpan[] {
   const found: RawSpan[] = []
   const selector = entries(options.selector)
   for (const group of asList(own(trace, 'resourceSpans')).map(asDict)) {
-    const attributes = new NativeMap(
-      readEntries(own(asDict(own(group, 'resource')), 'attributes'), Infinity)
-    )
+    const attributes = new NativeMap<string, string>()
+    for (const [key, value] of readEntries(
+      own(asDict(own(group, 'resource')), 'attributes'),
+      Infinity
+    ))
+      attributes.set(key, value)
     if (selector.some(([key, value]) => attributes.get(key) !== value)) continue
     const service = attributes.get('service.name') ?? null
     for (const scope of asList(own(group, 'scopeSpans')).map(asDict)) {
@@ -346,8 +349,8 @@ export function normalizeTrace(
  *
  * @param input - The parsed body of the search.
  * @param errorsOnly - Whether the search asked for error spans, which makes `hasError` a fact.
- * @param scoped - Whether a selector narrows the search; the store's root fields then describe the
- *   whole trace and may name a service outside the scope, so they are reported as null.
+ * @param scoped - Whether a selector narrows the search; the store's root fields, start and duration
+ *   then describe the whole trace and may reach a service outside the scope, so they are reported as null.
  * @returns The hits in store order; a malformed hit is skipped.
  */
 export function normalizeSearch(
@@ -372,8 +375,9 @@ export function normalizeSearch(
       traceId,
       rootService: !scoped && typeof rootService === 'string' ? rootService : null,
       rootName: !scoped && typeof rootName === 'string' ? rootName : null,
-      startTimeMs: toNumber(start / 1_000_000n),
-      durationMs: typeof duration === 'number' && isFiniteNumber(duration) ? duration : null,
+      startTimeMs: !scoped ? toNumber(start / 1_000_000n) : null,
+      durationMs:
+        !scoped && typeof duration === 'number' && isFiniteNumber(duration) ? duration : null,
       spanCount: counts.length === 0 ? null : total(counts),
       hasError: errorsOnly ? true : null
     })

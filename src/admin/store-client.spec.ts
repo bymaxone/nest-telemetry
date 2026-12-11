@@ -61,6 +61,20 @@ describe('StoreClient', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('serialises the query with the method captured at load, so a replaced toString cannot drop it', async () => {
+    // Scenario: the selector travels in q=; a toString replaced afterwards must not widen the search.
+    const { fetch, calls } = respond(() => json({}))
+    const client = new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch }))
+    const original = URLSearchParams.prototype.toString
+    URLSearchParams.prototype.toString = (): string => ''
+    try {
+      await client.getJson('/api/search', { q: '{ a="b" }' }, {})
+    } finally {
+      URLSearchParams.prototype.toString = original
+    }
+    expect(calls[0]?.[0]).toBe('http://t:1/api/search?q=%7B+a%3D%22b%22+%7D')
+  })
+
   it('sends no Authorization header when none is configured', async () => {
     // Scenario: the header exists only when the host set a credential.
     const { fetch, calls } = respond(() => json({}))

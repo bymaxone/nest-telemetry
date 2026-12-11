@@ -7,7 +7,7 @@
  * error on `cause` and no store text in the message. The one exception a caller may ask for is a
  * 404, returned as `undefined`, so a trace read can answer with a typed not-found.
  */
-import { isFiniteNumber, toNumber } from '../sdk/primordials'
+import { apply, isFiniteNumber, toNumber } from '../sdk/primordials'
 import type { AdminFetch, ResolvedAdminOptions } from './admin-options'
 import {
   NativeTextDecoder,
@@ -16,6 +16,7 @@ import {
   concatBuffers,
   globalFetch,
   parseJson,
+  searchParamsToString,
   timeoutSignal
 } from './primordials'
 import { TraceQueryException } from './trace-query.exception'
@@ -103,7 +104,7 @@ export class StoreClient {
     const signal = extra.signal === undefined ? timeout : anySignal([timeout, extra.signal])
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (authorization !== undefined) headers['Authorization'] = authorization
-    const search = new NativeURLSearchParams(query).toString()
+    const search = apply(searchParamsToString, new NativeURLSearchParams(query), []) as string
     const url = `${storeUrl}${path}${search === '' ? '' : `?${search}`}`
     try {
       const response = await send(url, { headers, signal })

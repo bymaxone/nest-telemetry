@@ -115,18 +115,13 @@
     "count": 1,
     "class": "guarded"
   },
-  "src/admin/store-client.ts|method|.toString": {
-    "count": 1,
-    "class": "inert",
-    "reason": "Serialises the query of a GET to the operator's own store; a replaced one alters the request that is sent, never a value that is returned or redacted."
-  },
   "src/admin/trace-normalize.ts|iterate|array-destructure": {
-    "count": 2,
+    "count": 3,
     "class": "guarded",
     "iterates": ["array"]
   },
   "src/admin/trace-normalize.ts|iterate|for-of": {
-    "count": 10,
+    "count": 11,
     "class": "guarded",
     "iterates": ["array"]
   },
@@ -169,6 +164,10 @@
   },
   "src/admin/trace-normalize.ts|method|.push": {
     "count": 4,
+    "class": "guarded"
+  },
+  "src/admin/trace-normalize.ts|method|.set": {
+    "count": 1,
     "class": "guarded"
   },
   "src/admin/trace-normalize.ts|method|.slice": {

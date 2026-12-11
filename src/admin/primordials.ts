@@ -16,6 +16,9 @@ export const NativeURL = URL
 /** `URLSearchParams`, the constructor. */
 export const NativeURLSearchParams = URLSearchParams
 
+/** `URLSearchParams.prototype.toString`, called through `apply`: a replaced one could drop the selector. */
+export const searchParamsToString = URLSearchParams.prototype.toString
+
 /** `TextDecoder`, the constructor. */
 export const NativeTextDecoder = TextDecoder
 

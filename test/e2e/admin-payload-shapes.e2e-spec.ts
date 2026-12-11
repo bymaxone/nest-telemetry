@@ -75,36 +75,80 @@ const trace = (
 const ok = (body: string): Answer => ({ status: 200, body })
 const raw = (id: string): string => Buffer.from(id, 'hex').toString('base64')
 
+/** One span with every attribute shape the store can send. */
+const MIXED_ATTRIBUTES = [
+  attr('i', { intValue: '7' }),
+  attr('d', { doubleValue: 1.5 }),
+  attr('b', { boolValue: true }),
+  attr('by', { bytesValue: 'AAE=' }),
+  attr('arr', { arrayValue: { values: [str('x'), { intValue: 2 }, {}] } }),
+  attr('kv', {
+    kvlistValue: {
+      values: [{ key: 'k', value: str('v') }, { key: 4 }, { key: 'z', value: {} }, 'bad']
+    }
+  }),
+  attr('empty', {}),
+  attr('', str('no key')),
+  attr('i', str('duplicate')),
+  attr('url.query', str('token=secret')),
+  attr('url.full', str('http://h/p?token=1')),
+  attr('http.target', str('/plain')),
+  attr('client.address', str('10.1.2.3')),
+  attr('net.peer.ip', str('fe80::1:2')),
+  attr('source.address', str('host.local')),
+  attr('db.statement', str('  SET key secret')),
+  attr('db.system.name', str('redis')),
+  attr('long', str('y'.repeat(300))),
+  attr('over', str('dropped'))
+]
+
+const EVENTS = [
+  { name: 'cache.miss', timeUnixNano: at(2), attributes: [attr('k', str('v'))] },
+  {
+    name: 'exception',
+    timeUnixNano: at(3),
+    attributes: [attr('exception.stacktrace', str('at x'))]
+  },
+  { name: '', timeUnixNano: at(1) },
+  { name: 'late', timeUnixNano: 'bad' },
+  { name: 'third', timeUnixNano: at(4) },
+  { name: 'beyond', timeUnixNano: at(5) }
+]
+
+const SPANS = [
+  span('cccccccccccccc0c', 'same'),
+  span('bbbbbbbbbbbbbbb2', 'same', {
+    kind: 3,
+    status: { code: 'STATUS_CODE_ERROR' },
+    parentSpanId: raw('aaaaaaaaaaaaaaa1'),
+    events: EVENTS
+  }),
+  span('aaaaaaaaaaaaaaa1', 'same', { kind: 'SPAN_KIND_CONSUMER', status: { code: 1 } }),
+  span('cccccccccccccc03', 'a-first', { kind: 99, status: { code: 2 } }),
+  span('dddddddddddddd04', 'z', { kind: 'SPAN_KIND_NOPE', status: { code: 'STATUS_CODE_OK' } }),
+  span('eeeeeeeeeeeeee05', 'later', {
+    kind: 'weird',
+    startTimeUnixNano: at(5),
+    endTimeUnixNano: at(20)
+  }),
+  span('ffffffffffffff06', 'bad-order', { endTimeUnixNano: at(-5) }),
+  span('not-an-id', 'bad-id'),
+  span('AAAA', 'short-base64'),
+  span('aaaaaaaaaaaaaaa1', 'same'),
+  span('99999999999999a9', 'early', { startTimeUnixNano: at(-3) }),
+  span('88888888888888a8', 'early2', { startTimeUnixNano: at(-2) }),
+  { spanId: 'ffffffffffffff07', name: 4 },
+  span('a0a0a0a0a0a0a0a0', 'same'),
+  span('eeeeeeeeeeeeee0e', 'same'),
+  span('ffffffffffffff0f', 'same'),
+  'not an object'
+]
+
 describe('trace payload shapes', () => {
   it('flattens every attribute type, redacts sensitive keys and caps counts and lengths', async () => {
     // Scenario: values of every OTLP union arm become strings, secrets are masked, caps hold.
-    const attributes = [
-      attr('i', { intValue: '7' }),
-      attr('d', { doubleValue: 1.5 }),
-      attr('b', { boolValue: true }),
-      attr('by', { bytesValue: 'AAE=' }),
-      attr('arr', { arrayValue: { values: [str('x'), { intValue: 2 }, {}] } }),
-      attr('kv', {
-        kvlistValue: {
-          values: [{ key: 'k', value: str('v') }, { key: 4 }, { key: 'z', value: {} }, 'bad']
-        }
-      }),
-      attr('empty', {}),
-      attr('', str('no key')),
-      attr('i', str('duplicate')),
-      attr('url.query', str('token=secret')),
-      attr('url.full', str('http://h/p?token=1')),
-      attr('http.target', str('/plain')),
-      attr('client.address', str('10.1.2.3')),
-      attr('net.peer.ip', str('fe80::1:2')),
-      attr('source.address', str('host.local')),
-      attr('db.statement', str('  SET key secret')),
-      attr('db.system.name', str('redis')),
-      attr('long', str('y'.repeat(300))),
-      attr('over', str('dropped'))
-    ]
     const base = await start(() =>
-      ok(trace([span(raw('aaaaaaaaaaaaaaa1'), 'root', { attributes })]))
+      ok(trace([span(raw('aaaaaaaaaaaaaaa1'), 'root', { attributes: MIXED_ATTRIBUTES })]))
     )
     const view = await svc({
       storeUrl: base,
@@ -134,47 +178,7 @@ describe('trace payload shapes', () => {
 
   it('reads kinds, statuses, ids, events and orders spans with ties broken by name and id', async () => {
     // Scenario: kinds as numbers and names, statuses by number and code name, hex and base64 ids.
-    const events = [
-      { name: 'cache.miss', timeUnixNano: at(2), attributes: [attr('k', str('v'))] },
-      {
-        name: 'exception',
-        timeUnixNano: at(3),
-        attributes: [attr('exception.stacktrace', str('at x'))]
-      },
-      { name: '', timeUnixNano: at(1) },
-      { name: 'late', timeUnixNano: 'bad' },
-      { name: 'third', timeUnixNano: at(4) },
-      { name: 'beyond', timeUnixNano: at(5) }
-    ]
-    const spans = [
-      span('cccccccccccccc0c', 'same'),
-      span('bbbbbbbbbbbbbbb2', 'same', {
-        kind: 3,
-        status: { code: 'STATUS_CODE_ERROR' },
-        parentSpanId: raw('aaaaaaaaaaaaaaa1'),
-        events
-      }),
-      span('aaaaaaaaaaaaaaa1', 'same', { kind: 'SPAN_KIND_CONSUMER', status: { code: 1 } }),
-      span('cccccccccccccc03', 'a-first', { kind: 99, status: { code: 2 } }),
-      span('dddddddddddddd04', 'z', { kind: 'SPAN_KIND_NOPE', status: { code: 'STATUS_CODE_OK' } }),
-      span('eeeeeeeeeeeeee05', 'later', {
-        kind: 'weird',
-        startTimeUnixNano: at(5),
-        endTimeUnixNano: at(20)
-      }),
-      span('ffffffffffffff06', 'bad-order', { endTimeUnixNano: at(-5) }),
-      span('not-an-id', 'bad-id'),
-      span('AAAA', 'short-base64'),
-      span('aaaaaaaaaaaaaaa1', 'same'),
-      span('99999999999999a9', 'early', { startTimeUnixNano: at(-3) }),
-      span('88888888888888a8', 'early2', { startTimeUnixNano: at(-2) }),
-      { spanId: 'ffffffffffffff07', name: 4 },
-      span('a0a0a0a0a0a0a0a0', 'same'),
-      span('eeeeeeeeeeeeee0e', 'same'),
-      span('ffffffffffffff0f', 'same'),
-      'not an object'
-    ]
-    const base = await start(() => ok(trace(spans)))
+    const base = await start(() => ok(trace(SPANS)))
     const view = await svc({ storeUrl: base, includeExceptionStacks: true, maxEvents: 3 }).getTrace(
       TRACE_ID.toUpperCase()
     )

@@ -56,8 +56,9 @@ export interface TraceSummary {
   readonly traceId: string
   readonly rootService: string | null
   readonly rootName: string | null
-  /** Epoch milliseconds. */
-  readonly startTimeMs: number
+  /** Epoch milliseconds of the whole trace; null when a selector scopes the search. */
+  readonly startTimeMs: number | null
+  /** Duration of the whole trace; null when a selector scopes the search. */
   readonly durationMs: number | null
   /** Spans that matched, or null when the store did not report it. */
   readonly spanCount: number | null

@@ -501,6 +501,30 @@ describe('normalizeSearch', () => {
     })
   })
 
+  it('nulls every field computed over the whole trace when the search is scoped', () => {
+    // Scenario: the store's start and duration cover spans outside the selector, so a scoped hit carries neither.
+    const hit = {
+      traceID: TRACE,
+      rootServiceName: 'other',
+      startTimeUnixNano: T0.toString(),
+      durationMs: 12,
+      spanSets: [{ matched: 2 }]
+    }
+    expect(normalizeSearch({ traces: [hit] }, false, true)[0]).toEqual({
+      traceId: TRACE,
+      rootService: null,
+      rootName: null,
+      startTimeMs: null,
+      durationMs: null,
+      spanCount: 2,
+      hasError: null
+    })
+    expect(normalizeSearch({ traces: [hit] }, false, false)[0]).toMatchObject({
+      startTimeMs: 1_700_000_000_123,
+      durationMs: 12
+    })
+  })
+
   it('sums matched spans from span sets and marks errors only for an error search', () => {
     // Scenario: spanCount comes from the store's own matched counts; hasError is a fact of the filter.
     const hit = {
