@@ -1,6 +1,6 @@
 {
   "src/admin/admin-options.ts|iterate|array-destructure": {
-    "count": 1,
+    "count": 2,
     "class": "guarded",
     "iterates": ["array"]
   },

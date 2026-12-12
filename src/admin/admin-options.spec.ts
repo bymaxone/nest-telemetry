@@ -135,6 +135,23 @@ describe('resolveAdminOptions', () => {
     expect(reads).toBe(0)
   })
 
+  it('refuses a selector behind a Proxy, which can answer the check and the copy differently', () => {
+    // Scenario: a trap lists the key while it is validated and hides it from the copy.
+    let listings = 0
+    const shifting = new Proxy(
+      { tenant: 'a' },
+      { ownKeys: (): string[] => (++listings <= 2 ? ['tenant'] : []) }
+    )
+    const revoked = Proxy.revocable({ tenant: 'a' }, {})
+    revoked.revoke()
+    for (const bad of [shifting, new Proxy({ tenant: 'a' }, {}), revoked.proxy]) {
+      expect(() => resolveAdminOptions({ selector: bad })).toThrow(
+        'selector must be a record of resource attribute equalities'
+      )
+    }
+    expect(listings).toBe(0)
+  })
+
   it('accepts a record without a prototype', () => {
     // Scenario: configuration built on a null prototype is still a record.
     const good = Object.assign(Object.create(null), { tenant: 'a' })

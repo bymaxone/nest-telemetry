@@ -14,9 +14,9 @@ import {
   getPrototypeOf,
   hasOwn,
   isInteger,
+  isProxy,
   ownKeys,
-  rootPrototype,
-  values
+  rootPrototype
 } from '../sdk/primordials'
 import { isIntegerValue } from './number-guards'
 import { NativeTypeError, NativeURL } from './primordials'
@@ -221,25 +221,27 @@ function resolveAuthorization(value: unknown): string | undefined {
 }
 
 /**
- * Whether every equality a value holds is one the copy reads: an object whose prototype is
- * `Object.prototype` or null, with only enumerable, string-keyed data properties. Anything else
- * can hold a scope the copy would not see, which would leave every read unscoped. No accessor
- * runs while this is decided.
+ * The own properties of a selector, when what they hold is all there is to it: not a Proxy, the
+ * prototype `Object.prototype` or null, and only enumerable, string-keyed data properties.
+ * Anything else can hold a scope the copy would not see, which would leave every read unscoped.
+ * The properties are read once and no accessor runs, so what is validated is what is copied.
  *
  * @param value - The given value.
- * @returns True for such a record.
+ * @returns The keys with their descriptors, or undefined when the value is refused.
  */
-function isPlainRecord(value: unknown): value is object {
-  if (typeof value !== 'object' || value === null) return false
+function ownDataProperties(value: unknown): [string, PropertyDescriptor][] | undefined {
+  // A Proxy answers each read as it likes, so no check on it would bind the copy.
+  if (typeof value !== 'object' || value === null || isProxy(value)) return undefined
   const prototype: object | null = getPrototypeOf(value)
-  if (prototype !== null && prototype !== rootPrototype) return false
-  const descriptors = values(getOwnPropertyDescriptors(value))
-  // `values` lists no symbol key, so one leaves the two counts apart.
-  if (ownKeys(value).length !== descriptors.length) return false
-  for (const descriptor of descriptors) {
-    if (!descriptor.enumerable || !hasOwn(descriptor, 'value')) return false
+  if (prototype !== null && prototype !== rootPrototype) return undefined
+  const descriptors: Record<PropertyKey, PropertyDescriptor> = getOwnPropertyDescriptors(value)
+  const properties = entries(descriptors)
+  // `entries` lists no symbol key, so one leaves the two counts apart.
+  if (ownKeys(descriptors).length !== properties.length) return undefined
+  for (const [, descriptor] of properties) {
+    if (!descriptor.enumerable || !hasOwn(descriptor, 'value')) return undefined
   }
-  return true
+  return properties
 }
 
 /**
@@ -250,9 +252,13 @@ function isPlainRecord(value: unknown): value is object {
  */
 function resolveSelector(value: unknown): Readonly<Record<string, string>> {
   if (value === undefined) return freeze({})
-  if (!isPlainRecord(value)) refuse('selector', 'must be a record of resource attribute equalities')
+  const properties = ownDataProperties(value)
+  if (properties === undefined) {
+    refuse('selector', 'must be a record of resource attribute equalities')
+  }
   const copy: Record<string, string> = {}
-  for (const [key, entry] of entries(value)) {
+  for (const [key, descriptor] of properties) {
+    const entry: unknown = descriptor.value
     // Assigning `__proto__` would run the prototype setter and drop the equality.
     if (key === '__proto__' || !SELECTOR_KEY.test(key)) {
       refuse('selector', 'has a key that is not an attribute name')

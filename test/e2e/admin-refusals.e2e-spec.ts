@@ -111,6 +111,7 @@ describe('option validation at registration', () => {
       { selector: Object.defineProperty({}, 'a', { get: () => 'v', enumerable: true }) }
     ],
     ['selector', { selector: { [Symbol('tenant')]: 'v' } }],
+    ['selector', { selector: new Proxy({ a: 'v' }, {}) }],
     ['selector', { selector: { key: '' } }],
     ['selector', { selector: { key: 4 } }],
     ['selector', { selector: { key: 'a\u0000b' } }],
