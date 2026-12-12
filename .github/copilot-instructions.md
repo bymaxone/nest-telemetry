@@ -1,6 +1,6 @@
 # nest-telemetry — Repository Instructions
 
-`@bymax-one/nest-telemetry` is a public npm library that wires OpenTelemetry tracing into NestJS 12 and plain Node: it starts the SDK before the application loads, redacts secrets from spans by default, and flushes on shutdown. Runtime: Node 26+. The package is ES modules only. Package manager: pnpm.
+`@bymax-one/nest-telemetry` is a public npm library that wires OpenTelemetry tracing into NestJS 12 and plain Node: it starts the SDK before the application loads, redacts secrets from spans by default, and flushes on shutdown. Runtime: Node 26+. Package manager: pnpm.
 
 ## Commands
 
