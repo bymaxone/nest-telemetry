@@ -191,6 +191,21 @@ describe('query validation', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it.each(['minDurationMs', 'maxDurationMs'])(
+    'refuses %s when a selector scopes the search',
+    async (parameter) => {
+      // Scenario: the store times the whole trace, so a bound would leak spans outside the scope.
+      calls.length = 0
+      const scoped = service({ selector: { 'deployment.environment': 'prod' } })
+      const error = await failure(
+        scoped.searchTraces({ from: NOW, to: NOW + 1000, [parameter]: 5 })
+      )
+      expect(error.code).toBe('telemetry.invalid_query')
+      expect(JSON.stringify(error.getResponse())).toContain(parameter)
+      expect(calls).toHaveLength(0)
+    }
+  )
+
   it('quotes hostile text instead of letting it change the filter', async () => {
     // Scenario: quote, backslash, brace, pipe and backtick stay inside the string value.
     calls.length = 0

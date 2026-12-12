@@ -18,5 +18,7 @@ describe('admin entry point', () => {
       'TraceQueryException',
       'TraceQueryService'
     ])
+    // Reading every export resolves each re-export to the real value.
+    expect(Object.values(entry)).toHaveLength(8)
   })
 })
