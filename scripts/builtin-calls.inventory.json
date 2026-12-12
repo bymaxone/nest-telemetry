@@ -9,10 +9,6 @@
     "class": "guarded",
     "iterates": ["array"]
   },
-  "src/admin/admin-options.ts|method|.codePointAt": {
-    "count": 1,
-    "class": "guarded"
-  },
   "src/admin/admin-options.ts|method|.includes": {
     "count": 2,
     "class": "guarded"
@@ -26,7 +22,7 @@
     "class": "guarded"
   },
   "src/admin/admin-options.ts|method|.test": {
-    "count": 1,
+    "count": 2,
     "class": "guarded"
   },
   "src/admin/admin-options.ts|static|Object.fromEntries": {

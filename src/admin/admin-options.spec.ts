@@ -190,7 +190,11 @@ describe('hasControlCharacter', () => {
     ['\u001f', true],
     ['\u007f', true],
     ['ab\u0000', true],
-    ['a\nb', true]
+    ['a\nb', true],
+    ['\u{1F600}', false],
+    ['\ud800', false],
+    ['\u{10ffff}', false],
+    ['ok\u007fok', true]
   ])('classifies %j', (text, expected) => {
     // Scenario: codes below 32 and 127 are control characters; 32 and 126 are not.
     expect(hasControlCharacter(text)).toBe(expected)

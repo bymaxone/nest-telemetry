@@ -121,22 +121,18 @@ const SELECTOR_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 /** Longest selector value. */
 const SELECTOR_VALUE_MAX = 256
 
-/** Whether a char code is below 32 or equal to 127. */
-function isControlCode(code: number): boolean {
-  return code < 32 || code === 127
-}
+/** One code point that is neither printable ASCII (32 to 126) nor 128 and above: a code below 32 or 127. */
+const CONTROL_CHARACTER = /[^\u0020-\u007e\u0080-\u{10ffff}]/u
 
 /**
- * Whether a text holds a control character. A scan by char code, since a control character in a
- * pattern is a lint error and a suppression is not allowed.
+ * Whether a text holds a control character. The class is written as what is allowed, since a control
+ * character in a pattern is a lint error and a suppression is not allowed.
  *
  * @param text - The text to scan.
  * @returns True for a code below 32 or equal to 127.
  */
 export function hasControlCharacter(text: string): boolean {
-  let index = 0
-  while (index < text.length && !isControlCode(text.codePointAt(index) as number)) index += 1
-  return index < text.length
+  return CONTROL_CHARACTER.test(text)
 }
 
 /**
