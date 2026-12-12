@@ -106,9 +106,21 @@ const EXEMPT: readonly Exemption[] = [
   },
   {
     file: 'admin/trace-query.service.ts',
-    text: 'async isStoreReachable',
+    text: 'async describeConfig',
     reason:
       'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async probe',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'await this.probe(signal)',
+    reason:
+      'Awaits the readiness probe of the admin store; it fills one boolean of a report and decides nothing about an export.'
   },
   {
     file: 'admin/trace-query.service.ts',

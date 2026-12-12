@@ -21,7 +21,7 @@ export interface SearchTracesQuery {
   readonly to: number
   /** Service name of the span. */
   readonly service?: string
-  /** Name of the span. */
+  /** Text the span name contains. */
   readonly name?: string
   /** Only `error` exists. */
   readonly status?: 'error'
@@ -94,6 +94,16 @@ function joinConditions(conditions: readonly string[]): string {
  */
 export function escapeTraceQlString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+/**
+ * Escapes a value so a regular expression reads it as literal text.
+ *
+ * @param value - The text.
+ * @returns The text with every RE2 metacharacter escaped.
+ */
+function escapeRegex(value: string): string {
+  return value.replace(/[\\.+*?()|[\]{}^$]/g, '\\$&')
 }
 
 /**
@@ -197,7 +207,9 @@ export function parseSearchQuery(
     conditions.push(`resource.service.name="${escapeTraceQlString(service)}"`)
   }
   if (input.name !== undefined) {
-    conditions.push(`name="${escapeTraceQlString(readText('name', input.name, MAX_NAME_CHARS))}"`)
+    const name = readText('name', input.name, MAX_NAME_CHARS)
+    // Escaped literal, RE2: the store matches it in linear time and the text is length-bounded.
+    conditions.push(`name=~".*${escapeTraceQlString(escapeRegex(name))}.*"`)
   }
   if (input.status !== undefined) {
     if (input.status !== 'error') throw invalid('status')

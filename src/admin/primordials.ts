@@ -60,3 +60,9 @@ export const timeoutSignal = AbortSignal.timeout
 
 /** `AbortSignal.any`. */
 export const anySignal = AbortSignal.any
+
+/** `Date`, the constructor. */
+export const NativeDate = Date
+
+/** `Date.prototype.toISOString`, called through `apply`. */
+export const toIsoString = Date.prototype.toISOString

@@ -59,7 +59,7 @@ describe('BymaxTelemetryAdminModule', () => {
         })
       ]
     }).compile()
-    expect(ok.get(TraceQueryService).describeConfig().isStoreConfigured).toBe(true)
+    expect((await ok.get(TraceQueryService).describeConfig()).isStoreConfigured).toBe(true)
     await expect(
       Test.createTestingModule({
         imports: [BymaxTelemetryAdminModule.forRootAsync({ useFactory: () => ({ maxSpans: -1 }) })]
@@ -88,6 +88,6 @@ describe('BymaxTelemetryAdminModule', () => {
         })
       ]
     }).compile()
-    expect(ref.get(TraceQueryService).describeConfig().isStoreConfigured).toBe(true)
+    expect((await ref.get(TraceQueryService).describeConfig()).isStoreConfigured).toBe(true)
   })
 })

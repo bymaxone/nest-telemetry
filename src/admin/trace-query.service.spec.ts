@@ -235,25 +235,33 @@ describe('TraceQueryService.getTrace', () => {
   })
 })
 
-describe('TraceQueryService.isStoreReachable and describeConfig', () => {
+describe('TraceQueryService.describeConfig', () => {
   it('probes readiness and answers a boolean without throwing', async () => {
-    // Scenario: a probe never throws; it says whether the store is ready.
-    expect(await service(() => json({})).service.isStoreReachable()).toBe(true)
-    expect(await service(() => new Response('', { status: 503 })).service.isStoreReachable()).toBe(
-      false
-    )
+    // Scenario: a probe never throws; configured-and-down differs from not configured.
+    expect(await service(() => json({})).service.describeConfig()).toMatchObject({
+      isStoreConfigured: true,
+      isStoreReachable: true
+    })
+    const down = service(() => new Response('', { status: 503 })).service
+    expect(await down.describeConfig()).toMatchObject({
+      isStoreConfigured: true,
+      isStoreReachable: false
+    })
     const none = new TraceQueryService(resolveAdminOptions({}))
-    expect(await none.isStoreReachable()).toBe(false)
+    expect(await none.describeConfig()).toMatchObject({
+      isStoreConfigured: false,
+      isStoreReachable: false
+    })
   })
 
   it('reads readiness as text, not JSON', async () => {
     // Scenario: /ready answers plain text "ready".
     const { service: svc, urls } = service(() => new Response('ready', { status: 200 }))
-    expect(await svc.isStoreReachable()).toBe(true)
+    expect((await svc.describeConfig()).isStoreReachable).toBe(true)
     expect(urls[0]).toBe('http://t:3200/ready')
   })
 
-  it('describes every bound and never the address or the credential', () => {
+  it('describes every bound and never the address or the credential', async () => {
     // Scenario: describeConfig is safe to expose.
     const svc = new TraceQueryService(
       resolveAdminOptions({
@@ -263,7 +271,7 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
         retentionHours: 48
       })
     )
-    const config = svc.describeConfig()
+    const config = await svc.describeConfig()
     expect(config).toMatchObject({
       isStoreConfigured: true,
       selectorKeys: ['service.namespace'],
@@ -276,7 +284,7 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
       ceilings: ADMIN_CEILINGS
     })
     expect(JSON.stringify(config)).not.toMatch(/secret|shop/)
-    expect(new TraceQueryService(resolveAdminOptions({})).describeConfig()).toMatchObject({
+    expect(await new TraceQueryService(resolveAdminOptions({})).describeConfig()).toMatchObject({
       isStoreConfigured: false,
       retentionHours: null,
       selectorKeys: []
@@ -288,10 +296,10 @@ describe('TraceQueryService default limit and maxLimit', () => {
   it.each([
     [5, 5],
     [50, 20]
-  ])('reports %i as maxLimit with %i as the default limit', (maxLimit, defaultLimit) => {
+  ])('reports %i as maxLimit with %i as the default limit', async (maxLimit, defaultLimit) => {
     // Scenario: the default is the smaller of the two, on either side of it.
     const svc = new TraceQueryService(resolveAdminOptions({ maxLimit }))
-    expect(svc.describeConfig()).toMatchObject({ maxLimit, defaultLimit })
+    expect(await svc.describeConfig()).toMatchObject({ maxLimit, defaultLimit })
   })
 
   it('asks for maxLimit when a search names no limit, and reports it as the default', async () => {
@@ -306,7 +314,7 @@ describe('TraceQueryService default limit and maxLimit', () => {
     )
     await svc.searchTraces({ from: 0, to: 1000 })
     expect(new URL(sent[0] ?? '').searchParams.get('limit')).toBe('10')
-    expect(svc.describeConfig().defaultLimit).toBe(10)
+    expect((await svc.describeConfig()).defaultLimit).toBe(10)
     await expect(svc.searchTraces({ from: 0, to: 1000, limit: 11 })).rejects.toMatchObject({
       code: 'telemetry.limit_exceeded'
     })
@@ -341,7 +349,7 @@ describe('TraceQueryService caller signal', () => {
       'telemetry.store_unavailable'
     )
     expect((await rejection(svc.getTrace(TRACE, gone))).code).toBe('telemetry.store_unavailable')
-    expect(await svc.isStoreReachable(gone)).toBe(false)
+    expect((await svc.describeConfig(gone)).isStoreReachable).toBe(false)
     expect(signals).toHaveLength(4)
     expect(signals.every((signal) => signal.aborted)).toBe(true)
   })

@@ -106,7 +106,7 @@ describe('the admin subpath against Tempo 3.0.0 payloads', () => {
     expect(trace.spans.map((span) => span.name)).toEqual(['root', 'child'])
     expect(trace.spans[0]?.spanId).toBe('aaaaaaaaaaaaaaa1')
     expect(services).toEqual(['svc-a', 'svc-b'])
-    expect(await service.isStoreReachable()).toBe(true)
+    expect((await service.describeConfig()).isStoreReachable).toBe(true)
     expect(seen.map((entry) => entry.method)).toEqual(['GET', 'GET', 'GET', 'GET'])
     expect(seen.every((entry) => entry.authorization === 'Bearer k')).toBe(true)
     await close()
@@ -176,8 +176,10 @@ describe('the admin subpath against Tempo 3.0.0 payloads', () => {
     // Scenario: an unconfigured module answers not_configured and reports the store unreachable.
     const { service, close } = await serviceFor({})
     expect(await code(service.getTrace(TRACE_ID))).toBe('telemetry.not_configured')
-    expect(await service.isStoreReachable()).toBe(false)
-    expect(service.describeConfig().isStoreConfigured).toBe(false)
+    expect(await service.describeConfig()).toMatchObject({
+      isStoreConfigured: false,
+      isStoreReachable: false
+    })
     await close()
   })
 

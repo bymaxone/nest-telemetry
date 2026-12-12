@@ -38,8 +38,8 @@ export interface SpanView {
 export interface TraceView {
   /** 32 lowercase hex characters. */
   readonly traceId: string
-  /** Epoch milliseconds of the earliest span returned. */
-  readonly startTimeMs: number
+  /** ISO 8601 instant of the earliest span returned, to the millisecond. */
+  readonly startedAt: string
   /** From the earliest start to the latest end of the spans in scope. */
   readonly durationMs: number
   /** True when spans in scope were left out because of `maxSpans`. */
@@ -56,8 +56,8 @@ export interface TraceSummary {
   readonly traceId: string
   readonly rootService: string | null
   readonly rootName: string | null
-  /** Epoch milliseconds of the whole trace; null when a selector scopes the search. */
-  readonly startTimeMs: number | null
+  /** ISO 8601 start of the whole trace; null when a selector scopes the search. */
+  readonly startedAt: string | null
   /** Duration of the whole trace; null when a selector scopes the search. */
   readonly durationMs: number | null
   /** Spans that matched, or null when the store did not report it. */
@@ -69,6 +69,8 @@ export interface TraceSummary {
 /** What `describeConfig` reports: every bound, and nothing secret. */
 export interface AdminConfigView {
   readonly isStoreConfigured: boolean
+  /** True when a store is configured and answered its readiness probe. */
+  readonly isStoreReachable: boolean
   readonly selectorKeys: readonly string[]
   readonly retentionHours: number | null
   readonly maxWindowMs: number

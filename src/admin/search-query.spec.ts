@@ -39,7 +39,7 @@ describe('parseSearchQuery', () => {
       options
     )
     expect(parsed.filter).toBe(
-      '{ resource.service.namespace="shop" && resource.service.name="api" && name="GET /x" && status=error }'
+      '{ resource.service.namespace="shop" && resource.service.name="api" && name=~".*GET /x.*" && status=error }'
     )
     expect(parsed.limit).toBe(5)
     expect(parsed.startSeconds).toBe(1_700_000_000)
@@ -58,12 +58,15 @@ describe('parseSearchQuery', () => {
     'keeps the value %j inside one string literal for name and service',
     (value) => {
       // Scenario: the injection characters stay inside the quotes, so the filter keeps its shape.
-      for (const key of ['name', 'service'] as const) {
-        const { filter } = parseSearchQuery({ ...base, [key]: value }, options)
-        const literal = `"${escapeTraceQlString(value)}"`
-        expect(filter.endsWith(`${literal} }`)).toBe(true)
-        expect(filter.startsWith('{ resource.service.namespace="shop" && ')).toBe(true)
-      }
+      const scope = '{ resource.service.namespace="shop" && '
+      const service = parseSearchQuery({ ...base, service: value }, options).filter
+      expect(service).toBe(`${scope}resource.service.name="${escapeTraceQlString(value)}" }`)
+      const { filter } = parseSearchQuery({ ...base, name: value }, options)
+      const literal = /^name=~"((?:[^"\\]|\\.)*)" \}$/.exec(filter.slice(scope.length))?.[1] ?? ''
+      // Unquoting the literal gives the pattern the store compiles: it matches the value as text.
+      const pattern = new RegExp(`^${literal.replace(/\\(.)/g, '$1')}$`)
+      expect(pattern.test(`before ${value} after`)).toBe(true)
+      expect(pattern.test('before  after')).toBe(false)
     }
   )
 
@@ -245,5 +248,20 @@ describe('parseSearchQuery boundaries', () => {
     expect(named({ ...base, status: 'ok' })).toBe('status')
     expect(named({ ...base, limit: 0 })).toBe('limit')
     expect(named({ ...base, limit: 101 })).toBe('limit')
+  })
+})
+
+describe('name filter', () => {
+  it.each([
+    ['plain text', 'users', 'users'],
+    ['regex syntax', 'a.b*c+d?', String.raw`a\\.b\\*c\\+d\\?`],
+    ['groups and classes', '(a)[b]{c}', String.raw`\\(a\\)\\[b\\]\\{c\\}`],
+    ['anchors and alternation', '^a|b$', String.raw`\\^a\\|b\\$`],
+    ['a backslash', String.raw`a\d`, String.raw`a\\\\d`],
+    ['a quote', 'a"b', String.raw`a\"b`]
+  ])('matches %s as literal text anywhere in the span name', (_label, name, written) => {
+    // Scenario: the caller gives a substring; none of it may act as a regular expression.
+    const parsed = parseSearchQuery({ from: 0, to: 1000, name }, resolveAdminOptions({}))
+    expect(parsed.filter).toBe(`{ name=~".*${written}.*" }`)
   })
 })

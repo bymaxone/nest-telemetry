@@ -25,17 +25,36 @@ const CLIENT_ADDRESS_KEYS = new NativeSet([
 
 const STATEMENT_KEYS = new NativeSet(['db.statement', 'db.query.text'])
 
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/
+/** Two or more colons among hex digits and dots, with an optional zone; a host name has none. */
+const IPV6 = /^[0-9a-f]*:[0-9a-f]*:[0-9a-f:.]*(?:%[^%]*)?$/i
+/** `[address]` or `[address]:port`. */
+const BRACKETED = /^\[([^\]]*)\](?::\d+)?$/
+/** `a.b.c.d:port`; an unbracketed IPv6 with a port cannot be told from an address. */
+const IPV4_PORT = /^([\d.]+):\d+$/
+
 /**
- * Replaces the last group of an IP address with `x`; a name that is not an address is unchanged.
+ * Masks one item of a value, dropping the brackets and port around an address.
  *
- * @param value - The address.
- * @returns The masked address.
+ * @param item - A run of the value with no comma, quote or space in it.
+ * @returns The masked address, or the item as it was when it holds none.
+ */
+function maskItem(item: string): string {
+  const address = item.replace(BRACKETED, '$1').replace(IPV4_PORT, '$1')
+  if (IPV4.test(address)) return address.replace(/\.\d{1,3}$/, '.x')
+  if (IPV6.test(address)) return address.replace(/:[^:]*$/, ':x')
+  return item
+}
+
+/**
+ * Replaces the last group of every IP address in a value with `x`. The value may be one address,
+ * with or without brackets and a port, or a list of them; what is not an address is unchanged.
+ *
+ * @param value - The attribute value.
+ * @returns The value with its addresses masked.
  */
 export function maskClientAddress(value: string): string {
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) {
-    return value.replace(/\.\d{1,3}$/, '.x')
-  }
-  return value.replace(/:[^:]*$/, ':x')
+  return value.replace(/[^,\s"]+/g, maskItem)
 }
 
 /**

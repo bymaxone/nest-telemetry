@@ -53,7 +53,7 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.replace": {
-    "count": 3,
+    "count": 6,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.slice": {
@@ -61,7 +61,7 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.test": {
-    "count": 1,
+    "count": 2,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.trim": {
@@ -96,7 +96,7 @@
     "class": "guarded"
   },
   "src/admin/search-query.ts|method|.replace": {
-    "count": 2,
+    "count": 3,
     "class": "guarded"
   },
   "src/admin/search-query.ts|method|.some": {

@@ -157,7 +157,7 @@ describe('option validation at registration', () => {
   it('accepts a path on the store address and strips a trailing slash', async () => {
     // Scenario: a base path is kept so a store behind a proxy prefix still works.
     calls.length = 0
-    await service({ storeUrl: 'https://proxy.example/tempo/' }).isStoreReachable()
+    await service({ storeUrl: 'https://proxy.example/tempo/' }).describeConfig()
     expect(calls).toEqual(['https://proxy.example/tempo/ready'])
   })
 
@@ -195,7 +195,7 @@ describe('option validation at registration', () => {
         dynamic
       ]
     }).compile()
-    expect(await app.get(TraceQueryService).isStoreReachable()).toBe(true)
+    expect((await app.get(TraceQueryService).describeConfig()).isStoreReachable).toBe(true)
     await app.close()
   })
 })
@@ -300,7 +300,7 @@ describe('query validation', () => {
     })
     const filter = new URL(calls[0] ?? '').searchParams.get('q') ?? ''
     expect(filter).toContain('resource.service.name="a\\"b\\\\c}|`"')
-    expect(filter).toContain('name="n\\"} || {"')
+    expect(filter).toContain(String.raw`name=~".*n\"\\} \\|\\| \\{.*"`)
   })
 
   it('lists services and refuses a list query with extra keys or the wrong shape', async () => {

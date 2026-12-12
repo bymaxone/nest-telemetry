@@ -113,7 +113,7 @@ async function ingest() {
 
 const traceId = await ingest()
 const service = await serviceFor({ storeUrl })
-check('the store answers /ready', (await service.isStoreReachable()) === true)
+check('the store answers /ready', (await service.describeConfig()).isStoreReachable === true)
 
 const deadline = Date.now() + WAIT_MS
 let hits = []

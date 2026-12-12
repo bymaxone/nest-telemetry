@@ -31,7 +31,7 @@ describe('normalizeSearch', () => {
         traceId: TRACE,
         rootService: 'api',
         rootName: 'GET /',
-        startTimeMs: 1_700_000_000_123,
+        startedAt: '2023-11-14T22:13:20.123Z',
         durationMs: 12,
         spanCount: null,
         hasError: null
@@ -70,13 +70,13 @@ describe('normalizeSearch', () => {
       traceId: TRACE,
       rootService: null,
       rootName: null,
-      startTimeMs: null,
+      startedAt: null,
       durationMs: null,
       spanCount: 2,
       hasError: null
     })
     expect(normalizeSearch({ traces: [hit] }, false, false)[0]).toMatchObject({
-      startTimeMs: 1_700_000_000_123,
+      startedAt: '2023-11-14T22:13:20.123Z',
       durationMs: 12
     })
   })
@@ -149,9 +149,9 @@ describe('normalizeServices', () => {
 })
 
 describe('nanosecond times', () => {
-  const startOf = (value: unknown): number | null | undefined =>
+  const startOf = (value: unknown): string | null | undefined =>
     normalizeSearch({ traces: [{ traceID: TRACE, startTimeUnixNano: value }] }, false, false)[0]
-      ?.startTimeMs
+      ?.startedAt
 
   it.each([
     ['trailing junk', '12x'],
@@ -169,7 +169,7 @@ describe('nanosecond times', () => {
 
   it('reads a safe integer number and a 20-digit string', () => {
     // Scenario: a store that sends the time as a JSON number still gets the exact value.
-    expect(startOf(5_000_000)).toBe(5)
-    expect(startOf('12345678901234567890')).toBe(12_345_678_901_234)
+    expect(startOf(5_000_000)).toBe('1970-01-01T00:00:00.005Z')
+    expect(startOf('12345678901234567890')).toBe(new Date(12_345_678_901_234).toISOString())
   })
 })

@@ -1,5 +1,5 @@
 /**
- * @fileoverview The read surface: search, trace by id, service list, config and readiness.
+ * @fileoverview The read surface: search, trace by id, service list and config with readiness.
  * @layer admin
  *
  * Every request is validated here first, so an invalid or over-bound query costs the store
@@ -117,27 +117,17 @@ export class TraceQueryService {
   }
 
   /**
-   * Probes the store's readiness endpoint.
+   * Reports the bounds and probes the store's readiness endpoint.
    *
-   * @param signal - Aborting it cancels the request.
-   * @returns True when the store answers ready; false for every failure, never a throw.
+   * @param signal - Aborting it cancels the probe.
+   * @returns Every bound in force and whether the store answers; never a throw for the store, and
+   *   never the store address, the credential or a selector value.
    */
-  async isStoreReachable(signal?: AbortSignal): Promise<boolean> {
-    try {
-      await this.client.getText(READY_PATH, {}, { signal })
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  /**
-   * @returns Every bound in force. It never holds the store address, the credential or a selector value.
-   */
-  describeConfig(): AdminConfigView {
+  async describeConfig(signal?: AbortSignal): Promise<AdminConfigView> {
     const { options } = this
     return {
       isStoreConfigured: options.storeUrl !== undefined,
+      isStoreReachable: await this.probe(signal),
       selectorKeys: keys(options.selector),
       retentionHours: options.retentionHours ?? null,
       maxWindowMs: options.maxWindowMs,
@@ -151,6 +141,19 @@ export class TraceQueryService {
       maxResponseBytes: options.maxResponseBytes,
       includeExceptionStacks: options.includeExceptionStacks,
       ceilings: ADMIN_CEILINGS
+    }
+  }
+
+  /**
+   * @param signal - Aborting it cancels the request.
+   * @returns True when the store answers ready; false for every failure, never a throw.
+   */
+  private async probe(signal: AbortSignal | undefined): Promise<boolean> {
+    try {
+      await this.client.getText(READY_PATH, {}, { signal })
+      return true
+    } catch {
+      return false
     }
   }
 }

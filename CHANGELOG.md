@@ -13,8 +13,9 @@ heading here.
 ### Added
 
 - `@bymax-one/nest-telemetry/admin`: a read-only trace query surface over Tempo. `BymaxTelemetryAdminModule`
-  (`forRoot`, `forRootAsync`) provides `TraceQueryService` with `searchTraces`, `getTrace`, `listServices`,
-  `isStoreReachable` and `describeConfig`. Every read is a bounded `GET` to a fixed path; a query above a bound, or an option
+  (`forRoot`, `forRootAsync`) provides `TraceQueryService` with `searchTraces`, `getTrace`, `listServices`
+  and `describeConfig`. A search's `name` matches part of a span name, traces carry `startedAt` as an ISO 8601
+  instant and client addresses are masked on read. Every read is a bounded `GET` to a fixed path; a query above a bound, or an option
   above its ceiling, is refused, never clamped; a configured selector, when set, scopes every read (and a search under one refuses the duration filters); a failed query is a
   `TraceQueryException` with a stable `telemetry.*` code. The subpath imports no OpenTelemetry package.
 - `pnpm check:admin-readonly`: a syntax-tree gate.

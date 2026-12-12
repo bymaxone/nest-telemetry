@@ -44,6 +44,34 @@ describe('read-back redaction', () => {
     }
   })
 
+  it.each([
+    ['an IPv4 with a port', '203.0.113.5:443', '203.0.113.x'],
+    ['a forwarded list', '203.0.113.5, 198.51.100.7', '203.0.113.x, 198.51.100.x'],
+    ['a list without spaces', '203.0.113.5,198.51.100.7', '203.0.113.x,198.51.100.x'],
+    ['a bracketed IPv6 with a port', '[2001:db8::1]:443', '2001:db8::x'],
+    ['a bracketed IPv6', '[2001:db8::1]', '2001:db8::x'],
+    ['an IPv4-mapped IPv6', '::ffff:203.0.113.5', '::ffff:x'],
+    ['a bracketed IPv4-mapped IPv6 with a port', '[::ffff:203.0.113.5]:443', '::ffff:x'],
+    ['an IPv6 with a zone', 'fe80::1%eth0', 'fe80::x'],
+    ['an address after a name', 'unknown, 203.0.113.5', 'unknown, 203.0.113.x'],
+    [
+      'a list written as JSON',
+      '["203.0.113.5","[2001:db8::1]:443"]',
+      '["203.0.113.x","2001:db8::x"]'
+    ]
+  ])('masks every address of %s', (_shape, value, masked) => {
+    // Scenario: no full client address leaves the service, however the producer wrote it.
+    expect(maskClientAddress(value)).toBe(masked)
+  })
+
+  it.each(['client.example', 'client.example:443', '[client.example]:443', 'a:b', '[]', ''])(
+    'passes %j unchanged, as it holds no address',
+    (value) => {
+      // Scenario: what is not an address is not rewritten.
+      expect(maskClientAddress(value)).toBe(value)
+    }
+  )
+
   it('leaves every other attribute alone', () => {
     // Scenario: only the named attributes are changed.
     expect(redactReadAttribute('http.route', '/a/:id', {})).toBe('/a/:id')

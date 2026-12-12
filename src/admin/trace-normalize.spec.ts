@@ -101,7 +101,7 @@ describe('normalizeTrace', () => {
       open
     )
     expect(view?.traceId).toBe(TRACE)
-    expect(view?.startTimeMs).toBe(1_700_000_000_123)
+    expect(view?.startedAt).toBe('2023-11-14T22:13:20.123Z')
     expect(view?.durationMs).toBe(7.5)
     expect(
       view?.spans.map((s) => [s.spanId, s.parentSpanId, s.startOffsetMs, s.durationMs])

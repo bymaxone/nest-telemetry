@@ -9,6 +9,7 @@
  */
 import {
   NativeSet,
+  apply,
   entries,
   fromEntries,
   hasOwn,
@@ -19,7 +20,14 @@ import {
   toText
 } from '../sdk/primordials'
 import type { ResolvedAdminOptions } from './admin-options'
-import { NativeMap, bufferFrom, isSafeInteger, toBigInt } from './primordials'
+import {
+  NativeDate,
+  NativeMap,
+  bufferFrom,
+  isSafeInteger,
+  toBigInt,
+  toIsoString
+} from './primordials'
 import { redactReadAttribute } from './read-redaction'
 import type { SpanEventView, SpanStatus, SpanView, TraceSummary, TraceView } from './trace-types'
 
@@ -101,6 +109,14 @@ function nanos(value: unknown): bigint | undefined {
  */
 function millis(difference: bigint): number {
   return toNumber(difference) / 1e6
+}
+
+/**
+ * @param time - Nanoseconds since the epoch, at most 20 digits.
+ * @returns The ISO 8601 instant, to the millisecond.
+ */
+function instant(time: bigint): string {
+  return apply(toIsoString, new NativeDate(toNumber(time / 1_000_000n)), [])
 }
 
 /**
@@ -369,7 +385,7 @@ export function normalizeTrace(
   }))
   return {
     traceId,
-    startTimeMs: toNumber(origin / 1_000_000n),
+    startedAt: instant(origin),
     durationMs: millis(latest - origin),
     isPartial: spans.length > kept.length,
     totalSpans: spans.length,
@@ -406,7 +422,7 @@ export function normalizeSearch(
       traceId,
       rootService: !scoped && typeof rootService === 'string' ? rootService : null,
       rootName: !scoped && typeof rootName === 'string' ? rootName : null,
-      startTimeMs: !scoped ? toNumber(start / 1_000_000n) : null,
+      startedAt: !scoped ? instant(start) : null,
       durationMs:
         !scoped && typeof duration === 'number' && isFiniteNumber(duration) ? duration : null,
       spanCount: counts.length === 0 ? null : total(counts),

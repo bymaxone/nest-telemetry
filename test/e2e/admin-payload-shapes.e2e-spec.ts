@@ -360,7 +360,7 @@ describe('store transport', () => {
     await expect(service.getTrace(TRACE_ID, controller.signal)).rejects.toMatchObject({
       code: 'telemetry.store_unavailable'
     })
-    expect(await service.isStoreReachable(controller.signal)).toBe(false)
+    expect((await service.describeConfig(controller.signal)).isStoreReachable).toBe(false)
   })
 
   it('treats an empty success answer as unavailable', async () => {
