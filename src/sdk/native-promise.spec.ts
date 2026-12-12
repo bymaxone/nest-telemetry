@@ -123,7 +123,7 @@ describe('a wait on a promise of a host beside a Symbol.species that throws', ()
     })
     const host = Promise.reject(new Error('real reason'))
     let attached: boolean | undefined
-    let reached: Promise<unknown> = Promise.resolve(NOTHING_HANDED)
+    let reached: Promise<unknown>
     try {
       reached = handedWithin((hand) => {
         attached = absorbHost(host, hand, hand)

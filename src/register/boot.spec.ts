@@ -3,7 +3,7 @@
  * the environment, a start that fails, and the flush on exit.
  * @layer register
  */
-import { register } from 'node:module'
+import { createRequire } from 'node:module'
 
 import type {
   BootDependencies,
@@ -15,7 +15,7 @@ import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
 const USER_INFO = 'user:hunter2'
 
-jest.mock('node:module', () => ({ register: jest.fn() }))
+jest.mock('node:module', () => ({ createRequire: jest.fn() }))
 
 let ESM_HOOK_SPECIFIER: typeof EsmHookSpecifier
 let bootFromEnvironment: typeof BootFromEnvironment
@@ -66,19 +66,33 @@ function settledWithin(promise: Promise<unknown>, ms = 2000): Promise<Outcome> {
 }
 
 describe('ESM_HOOK_SPECIFIER', () => {
-  it('names the loader hook of the OpenTelemetry instrumentation package', () => {
+  it('names the synchronous loader hook of import-in-the-middle', () => {
     // Scenario: this exact specifier is what lets native ES modules be instrumented, so it is
     // pinned; a typo would silently leave an ESM application without spans.
-    expect(ESM_HOOK_SPECIFIER).toBe('@opentelemetry/instrumentation/hook.mjs')
+    expect(ESM_HOOK_SPECIFIER).toBe('import-in-the-middle/register-hooks.mjs')
   })
 })
 
 describe('bootFromEnvironment defaults', () => {
-  it('registers the hook through module.register when none is injected', async () => {
-    // Scenario: the preload file passes only the parent URL, so the real loader registration runs.
+  it('registers the synchronous hooks of the copy the instrumentation uses when none is injected', async () => {
+    // Scenario: the preload file passes only the parent URL. The hook module is loaded from beside
+    // `@opentelemetry/instrumentation`: another copy would patch nothing the instrumentations see.
+    const register = jest.fn()
+    const resolveFromParent = jest.fn(() => '/deps/instrumentation/index.js')
+    const requireFromInstrumentation = jest.fn(() => ({ register }))
+    jest
+      .mocked(createRequire)
+      .mockReturnValueOnce(Object.assign(jest.fn(), { resolve: resolveFromParent }) as never)
+      .mockReturnValueOnce(requireFromInstrumentation as never)
     const { start } = dependencies(handle(true))
     await bootFromEnvironment(PARENT, { env: {}, start })
-    expect(register).toHaveBeenCalledWith(ESM_HOOK_SPECIFIER, PARENT)
+    expect(jest.mocked(createRequire).mock.calls).toEqual([
+      [PARENT],
+      ['/deps/instrumentation/index.js']
+    ])
+    expect(resolveFromParent).toHaveBeenCalledWith('@opentelemetry/instrumentation')
+    expect(requireFromInstrumentation).toHaveBeenCalledWith(ESM_HOOK_SPECIFIER)
+    expect(register).toHaveBeenCalledTimes(1)
   })
 
   it('starts through startTelemetry when none is injected, and a disabled one loads nothing', async () => {
@@ -175,7 +189,7 @@ describe('bootFromEnvironment', () => {
     expect(start).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
-      'The OpenTelemetry loader hook could not be registered (code UNKNOWN), so native ES modules are not instrumented. Install @opentelemetry/instrumentation to instrument them; CommonJS code is unaffected.',
+      'The OpenTelemetry loader hook could not be registered (code UNKNOWN), so native ES modules are not instrumented. Install @opentelemetry/instrumentation with import-in-the-middle 3.1.0 or later to instrument them; CommonJS code is unaffected.',
       { type: 'Warning', code: 'BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE', detail: '' }
     )
   })

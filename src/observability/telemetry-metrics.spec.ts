@@ -4,7 +4,7 @@
  * @layer nest
  */
 import { BYMAX_METRICS_CONTRIBUTOR_METADATA } from '@bymax-one/nest-core/metrics'
-import { Counter, Registry } from 'prom-client'
+import { Counter, Registry } from '@prometheus-io/client'
 
 import { warnOnExportFailure } from '../sdk/export-failure'
 import type { ObservableExporter } from '../sdk/export-failure'
@@ -89,7 +89,7 @@ describe('TelemetryMetrics', () => {
   })
 
   it('leaves the scrape text byte for byte as a counter that was never incremented, and as the scrape before', async () => {
-    // Scenario: a scrape with nothing new adds 0; prom-client must show the same text as a counter nobody
+    // Scenario: a scrape with nothing new adds 0; the client must show the same text as a counter nobody
     // touched on the first scrape, the same text as the scrape before when no failure came, and the same
     // text again when the count went back.
     const registry = new Registry()
@@ -119,7 +119,7 @@ describe('TelemetryMetrics', () => {
   })
 
   it('fails the registration, naming the metric, when another component already claimed it', () => {
-    // Scenario: prom-client refuses a duplicate name; the contributor lets it surface at boot.
+    // Scenario: the client refuses a duplicate name; the contributor lets it surface at boot.
     const registry = new Registry()
     new TelemetryMetrics().registerMetrics(registry)
     expect(() => new TelemetryMetrics().registerMetrics(registry)).toThrow(NAME)

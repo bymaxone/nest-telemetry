@@ -2,7 +2,8 @@ import js from '@eslint/js'
 import tsPlugin from '@typescript-eslint/eslint-plugin'
 import tsParser from '@typescript-eslint/parser'
 import prettierConfig from 'eslint-config-prettier'
-import importPlugin from 'eslint-plugin-import'
+import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript'
+import importPlugin, { createNodeResolver } from 'eslint-plugin-import-x'
 import prettier from 'eslint-plugin-prettier'
 import security from 'eslint-plugin-security'
 import globals from 'globals'
@@ -89,16 +90,11 @@ export default [
       // Only the rule that WALKS the graph needs this. `no-self-import` compares a
       // resolved path against the current file and fires either way, so it cannot
       // stand in as evidence that this mapping is present.
-      'import/parsers': { '@typescript-eslint/parser': ['.ts'] },
-      'import/resolver': {
-        typescript: {
-          alwaysTryTypes: true,
-          project: './tsconfig.json'
-        },
-        node: {
-          extensions: ['.js', '.ts']
-        }
-      }
+      'import-x/parsers': { '@typescript-eslint/parser': ['.ts'] },
+      'import-x/resolver-next': [
+        createTypeScriptImportResolver({ alwaysTryTypes: true, project: './tsconfig.json' }),
+        createNodeResolver({ extensions: ['.js', '.ts'] })
+      ]
     },
     rules: {
       // TypeScript — strict (zero `any`; explicit return types on exports)

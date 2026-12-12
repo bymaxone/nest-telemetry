@@ -8,6 +8,46 @@ The `release.yml` workflow extracts the section matching the pushed `vX.Y.Z` tag
 as the GitHub Release body, so each released version needs a matching `## [X.Y.Z]`
 heading here.
 
+## [1.1.0] - 2026-12-11
+
+This release has breaking changes. It supports the newest platform only.
+
+### Changed
+
+- **Breaking:** Node.js 26 or later is required (`engines.node` is `>=26.0.0`). Node.js 24 is no longer supported.
+- **Breaking:** the NestJS peers are `@nestjs/common` and `@nestjs/core` `^12.6.0`. NestJS 11 is no longer supported.
+- **Breaking:** the optional OpenTelemetry peers move to `@opentelemetry/auto-instrumentations-node` `^0.84.1` and
+  `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation` and `@opentelemetry/sdk-node`
+  `^0.302.0`.
+- **Breaking:** the package ships ES modules only. The CommonJS build (`.cjs` and `.d.cts`) and the `main`, `module`,
+  `types` and `typesVersions` fields are gone. Each subpath exports `types` and `default`, so `require` still loads the
+  SDK, Nest and observability entries.
+- **Breaking:** requiring `./register`, with `require` or `--require`, throws Node's `ERR_REQUIRE_ASYNC_MODULE` instead
+  of this package's own error. `node --import` is unchanged.
+- **Breaking:** `./observability` registers its counter with `@prometheus-io/client` `^0.16.1`, the successor of the
+  deprecated `prom-client`, and needs `@bymax-one/nest-core` `^1.8.0`, whose metrics registry comes from that package.
+  The counter's name, help text and value are unchanged.
+- The preload registers the ES-module loader hook with `module.registerHooks()`, so Node.js 26 prints no `DEP0205`
+  deprecation warning. The hook is `register-hooks.mjs` of `import-in-the-middle`, which ships since 3.1.0: with 3.0.x
+  in a lockfile, the start warns `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`. Refresh the lockfile so that
+  `import-in-the-middle` resolves to 3.1.0 or later.
+- The README measures the SQL statement behaviour with `instrumentation-mysql2` 0.72 and `mysql2` up to 3.26.4.
+
+### Fixed
+
+- `sideEffects` names the preload file, so a bundler keeps `import '@bymax-one/nest-telemetry/register'`. The flat
+  `false` of earlier releases let a bundler drop that import.
+
+### Apply to a derived backend
+
+1. Run on Node.js 26 or later.
+2. Upgrade `@nestjs/*` to 12 and the OpenTelemetry packages to the ranges above.
+3. Load the preload with `node --import @bymax-one/nest-telemetry/register`, never with `--require`.
+4. With TypeScript, set `module` to `nodenext`, or use `moduleResolution` `bundler`. A CommonJS project on `node16`
+   fails with TS1479.
+5. To keep the failed-export counter, install `@bymax-one/nest-core` 1.8.0 or later and `@prometheus-io/client`, remove
+   `prom-client`, and move the application's own `prom-client` imports to `@prometheus-io/client`.
+
 ## [1.0.20] - 2026-12-07
 
 ### Changed
@@ -787,6 +827,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.0
 [1.0.20]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.20
 [1.0.19]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.19
 [1.0.18]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.18

@@ -3,12 +3,12 @@
  * @layer nest
  *
  * The exporter wrapper counts every failed export on `globalThis`; the counter here reads that
- * count when the registry is scraped, so no export path calls `prom-client`.
+ * count when the registry is scraped, so no export path calls `@prometheus-io/client`.
  */
 import { BymaxMetricsContributor } from '@bymax-one/nest-core/metrics'
 import type { IMetricsContributor, MetricsRegistry } from '@bymax-one/nest-core/metrics'
 import { Injectable } from '@nestjs/common'
-import { Counter } from 'prom-client'
+import { Counter } from '@prometheus-io/client'
 
 import { exportFailureCount } from '../sdk/export-failure'
 import { max } from '../sdk/primordials'

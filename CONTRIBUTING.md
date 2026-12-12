@@ -11,8 +11,8 @@ reporting process described in [SECURITY.md](./SECURITY.md).
 
 ## Prerequisites
 
-- Node.js >= 24
-- pnpm 11 (`corepack enable`)
+- Node.js >= 26
+- pnpm (the version in `packageManager`)
 
 ## Getting started
 
@@ -43,7 +43,7 @@ All of the following must pass:
 - **Typecheck** — `tsc --noEmit` (strict, zero errors)
 - **Lint** — ESLint (zero `any`, import order, security rules)
 - **Coverage** — 100% statements / branches / functions / lines, unit and e2e
-- **Build** — tsup produces ESM + CJS + `.d.ts` for every subpath
+- **Build** — tsup produces ESM + `.d.ts` for every subpath
 - **Size** — every subpath stays within its size budget
 
 Mutation testing (`pnpm mutation`) must score 100.

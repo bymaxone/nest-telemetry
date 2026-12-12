@@ -1,8 +1,8 @@
 # @bymax-one/nest-telemetry — AI Agent Quick Reference
 
 > **Type:** npm public library (NOT an application)
-> **Package:** `@bymax-one/nest-telemetry` — OpenTelemetry tracing for NestJS 11, with an SDK part usable from plain Node
-> **Runtime:** Node.js 24+ | Zero direct dependencies (functionality via optional peer deps)
+> **Package:** `@bymax-one/nest-telemetry` — OpenTelemetry tracing for NestJS 12, with an SDK part usable from plain Node
+> **Runtime:** Node.js 26+ | Zero direct dependencies (functionality via optional peer deps)
 
 ---
 
@@ -47,7 +47,7 @@
 - Co-located unit tests (`*.spec.ts`), end-to-end tests in `test/e2e/` (`*.e2e-spec.ts`). A scenario comment on every `it()`.
 - **100% statements / branches / functions / lines** in the unit suite, in the e2e suite and in both together; `passWithNoTests` is off; nothing is excluded. Stryker runs at 100.
 
-**8. Build** — tsup → ESM (.mjs) + CJS (.cjs) + .d.ts/.d.cts per subpath. `sideEffects: false` except where a subpath is a preload. Peer deps always external.
+**8. Build** — tsup → ESM only (.mjs + .d.ts) per subpath. `sideEffects: false` except where a subpath is a preload. Peer deps always external.
 
 ---
 

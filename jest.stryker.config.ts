@@ -1,6 +1,6 @@
 import type { Config } from 'jest'
 
-// Explicit `.ts` extension: Stryker loads this config in its sandbox under Node 24,
+// Explicit `.ts` extension: Stryker loads this config in its sandbox under Node,
 // where native-TS ESM requires the extension on relative imports (an extensionless
 // './jest.config' throws ERR_MODULE_NOT_FOUND and aborts the whole mutation run).
 import base from './jest.config.ts'
@@ -26,6 +26,8 @@ const config: Config = {
   // concurrent runs, load5 8-10), so 2 s is more than 5 times it and no healthy covering test fails
   // by time.
   testTimeout: 2_000,
+  // Watchman can stall on its cookie file, and a killed mutant is then reported as a Timeout.
+  watchman: false,
   // The built-in call scan parses the text of src/**/*.ts. Inside the Stryker sandbox that text
   // is instrumented, so its call counts can never match the inventory. The scan runs no code and
   // kills no mutant; `pnpm test` and CI still run it against the real source. The global binding

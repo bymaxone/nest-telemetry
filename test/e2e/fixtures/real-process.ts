@@ -5,7 +5,7 @@
  * @layer e2e
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 /** The root of this repository, from which the bundler and the peers resolve. */
@@ -25,7 +25,7 @@ export interface ChildResult {
 
 /** A bundle of the SDK entry, built from the source for the child processes of one suite. */
 export interface SdkBundle {
-  /** The absolute path of the CommonJS file a child can `require`. */
+  /** The absolute path of the ES module a child can `require`. */
   readonly file: string
   /** Deletes the bundle. */
   remove(): void
@@ -44,26 +44,28 @@ export function bundleSdk(entry = 'src/sdk/index.ts'): SdkBundle {
   const cache = join(ROOT, 'node_modules', '.cache')
   mkdirSync(cache, { recursive: true })
   const directory = mkdtempSync(join(cache, 'bymax-sdk-'))
+  // A package scope of its own: the lookup stops at `node_modules`, so the root `type` is not seen.
+  writeFileSync(join(directory, 'package.json'), '{"type":"module"}')
   execFileSync(
     join(ROOT, 'node_modules', '.bin', 'tsup'),
     [
       entry,
       '--no-config',
       '--format',
-      'cjs',
+      'esm',
       '--out-dir',
       directory,
       '--tsconfig',
       'tsconfig.build.json',
       '--target',
-      'node24',
+      'node26',
       '--external',
       '@opentelemetry/*'
     ],
     { cwd: ROOT, stdio: 'ignore' }
   )
   return {
-    file: join(directory, `${basename(entry, '.ts')}.cjs`),
+    file: join(directory, `${basename(entry, '.ts')}.js`),
     remove: () => rmSync(directory, { recursive: true })
   }
 }

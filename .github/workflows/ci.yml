@@ -25,6 +25,7 @@ jobs:
   ci:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
+      node-version: '26'
       # `pnpm lint` format-checks only the code it passes to eslint; this job covers every file
       # Prettier knows, README.md and CHANGELOG.md included, which ship in the package.
       run-format-check: true
@@ -32,11 +33,14 @@ jobs:
       unit-command: pnpm test:cov:all
       # Installs each of these at the floor of its declared range, then typechecks and tests.
       peer-floor: >-
-        @bymax-one/nest-core @opentelemetry/api @opentelemetry/auto-instrumentations-node
+        @bymax-one/nest-core @nestjs/common @nestjs/core @opentelemetry/api
+        @opentelemetry/auto-instrumentations-node
         @opentelemetry/exporter-trace-otlp-http @opentelemetry/instrumentation
-        @opentelemetry/resources @opentelemetry/sdk-node @opentelemetry/sdk-trace prom-client
+        @opentelemetry/resources @opentelemetry/sdk-node @opentelemetry/sdk-trace @prometheus-io/client
       run-mutation: true
       mutation-inventory: enforce
+      # Nest ships ES modules, and Jest loads them only with this flag.
+      mutation-inventory-node-options: --experimental-vm-modules
       mutation-dispatch: true
       mutation-source-globs: '^(src/)'
       # The per-push run is incremental and finishes in minutes; this ceiling is for the cold
@@ -72,6 +76,8 @@ jobs:
           # not stay in the repository's git configuration for them to read.
           persist-credentials: false
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Mutation directives parse and carry their reason
         run: pnpm check:mutants
       - name: Documentation snippets reference symbols that exist
@@ -111,15 +117,15 @@ jobs:
         run: pnpm build
       - name: Verify build output integrity
         run: |
-          for subpath in sdk register nest; do
-            for ext in mjs cjs d.ts d.cts; do
+          for subpath in sdk register nest observability; do
+            for ext in mjs d.ts; do
               if [ ! -f "dist/$subpath/index.$ext" ]; then
                 echo "Missing dist/$subpath/index.$ext"
                 exit 1
               fi
             done
           done
-          echo "Every subpath produced ESM + CJS + .d.ts + .d.cts"
+          echo "Every subpath produced ESM + .d.ts"
       - name: Verify published type resolution
         # Compiling `src` cannot catch a broken `exports` map: a consumer
         # resolving the package through the packed tarball may still land on
@@ -136,7 +142,7 @@ jobs:
         # contradict about itself.
         run: pnpm check:published
       - name: Entry points load from the packed tarball
-        # Packs the tarball and loads every entry in ESM and CommonJS under the dependency
+        # Packs the tarball and loads every entry under the dependency
         # denials: `.` and `./register` with no Nest and no OpenTelemetry SDK graph, `./nest`
         # with no OpenTelemetry SDK graph. Source-based suites cannot see a bundling defect.
         run: pnpm check:runtime

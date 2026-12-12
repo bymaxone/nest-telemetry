@@ -68,17 +68,19 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: '@opentelemetry/*'
         update-types: [version-update:semver-major]
-      # Held for the whole 1.x line: a major here is a dependency migration, and those are taken
-      # in 2.0.
+      # `typescript` resolves to the TypeScript 6 package, the API that ts-jest, typescript-eslint,
+      # the Stryker checker and the tsup declaration build still need. A major here is a tooling
+      # migration with its own verification, never an automated bump.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
-      # ESLint 10 breaks the lint gate: eslint-plugin-import accepts eslint up to 9.
+      # ESLint is already on the 10 line. The next major needs the lint gate and every plugin
+      # verified against it, so it is taken deliberately and not by an automated bump.
       - dependency-name: eslint
         update-types: [version-update:semver-major]
-      # `@types/node` majors track the Node release line. `engines` declares
-      # `>=24`, so typechecking against a newer major would let code compile
-      # against APIs absent from the oldest runtime this package claims to
-      # support. Raise the floor in `engines` first, then lift this hold.
+      # `@types/node` majors track the Node release line. `engines` declares `>=26`, so
+      # typechecking against a newer major would let code compile against APIs absent from the
+      # oldest runtime this package claims to support. Raise the floor in `engines` first, then
+      # lift this hold.
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
 

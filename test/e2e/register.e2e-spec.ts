@@ -1,6 +1,7 @@
 /**
- * @fileoverview Pins the preload boot with the real loader hook and the real SDK: it starts,
- * flushes when the process runs out of work, and still starts when the hook cannot be resolved.
+ * @fileoverview Pins the preload boot with the real SDK: it starts, flushes when the process runs
+ * out of work, and still starts when the loader hook cannot be resolved. Jest cannot register the
+ * hook itself, so `pnpm check:runtime` proves that part in real processes.
  * @layer e2e
  */
 import { join } from 'node:path'
@@ -37,8 +38,8 @@ afterEach(async () => {
   await collector.close()
 })
 
-describe('the preload boot with the real loader and the real SDK', () => {
-  it('registers the loader hook, starts the SDK and flushes when the process runs out of work', async () => {
+describe('the preload boot with the real SDK', () => {
+  it('starts the SDK and flushes when the process runs out of work', async () => {
     // Scenario: the preload starts telemetry from the environment; a span recorded afterwards is
     // delivered when the process emits beforeExit, with no shutdown call from the application.
     const handle = await bootFromEnvironment(PARENT, { env: { OTEL_SERVICE_NAME: 'preload' } })
@@ -98,12 +99,5 @@ describe('the preload boot with the real loader and the real SDK', () => {
     } finally {
       delete process.env['OTEL_SDK_DISABLED']
     }
-  })
-})
-
-describe('the CommonJS entry of ./register', () => {
-  it('refuses to load', async () => {
-    // Scenario: requiring the preload is an error that names `node --import`.
-    await expect(import('../../src/register/require-stub')).rejects.toThrow('node --import')
   })
 })
