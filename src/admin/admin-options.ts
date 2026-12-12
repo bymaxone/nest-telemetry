@@ -6,7 +6,18 @@
  * answering with a bound nobody chose. A refusal names the option and never its value, so a secret
  * or an address cannot reach a log through it.
  */
-import { entries, freeze, fromEntries, getPrototypeOf, isInteger } from '../sdk/primordials'
+import {
+  entries,
+  freeze,
+  fromEntries,
+  getOwnPropertyDescriptors,
+  getPrototypeOf,
+  hasOwn,
+  isInteger,
+  ownKeys,
+  rootPrototype,
+  values
+} from '../sdk/primordials'
 import { isIntegerValue } from './number-guards'
 import { NativeTypeError, NativeURL } from './primordials'
 
@@ -210,16 +221,25 @@ function resolveAuthorization(value: unknown): string | undefined {
 }
 
 /**
- * Whether a value is a plain object of any realm, or one without a prototype. A Map, an array or a
- * class instance can hold a scope that the copy would not see.
+ * Whether every equality a value holds is one the copy reads: an object whose prototype is
+ * `Object.prototype` or null, with only enumerable, string-keyed data properties. Anything else
+ * can hold a scope the copy would not see, which would leave every read unscoped. No accessor
+ * runs while this is decided.
  *
  * @param value - The given value.
- * @returns True for a plain record.
+ * @returns True for such a record.
  */
 function isPlainRecord(value: unknown): value is object {
   if (typeof value !== 'object' || value === null) return false
   const prototype: object | null = getPrototypeOf(value)
-  return prototype === null || getPrototypeOf(prototype) === null
+  if (prototype !== null && prototype !== rootPrototype) return false
+  const descriptors = values(getOwnPropertyDescriptors(value))
+  // `values` lists no symbol key, so one leaves the two counts apart.
+  if (ownKeys(value).length !== descriptors.length) return false
+  for (const descriptor of descriptors) {
+    if (!descriptor.enumerable || !hasOwn(descriptor, 'value')) return false
+  }
+  return true
 }
 
 /**

@@ -111,14 +111,34 @@ describe('resolveAdminOptions', () => {
     }
   })
 
-  it('accepts a plain record from another realm or without a prototype', () => {
-    // Scenario: configuration loaded in a vm context or built on a null prototype is still a record.
-    for (const good of [
-      runInNewContext("({ tenant: 'a' })"),
-      Object.assign(Object.create(null), { tenant: 'a' })
+  it('refuses a selector whose scope could be hidden from the copy', () => {
+    // Scenario: inherited, hidden, computed or symbol-keyed equalities must fail the boot.
+    let reads = 0
+    for (const bad of [
+      Object.create(Object.assign(Object.create(null), { tenant: 'a' })),
+      Object.defineProperty({}, 'tenant', { value: 'a' }),
+      {
+        get tenant(): string {
+          reads += 1
+          return 'a'
+        }
+      },
+      Object.defineProperty({}, 'tenant', { set: jest.fn(), enumerable: true }),
+      { [Symbol('tenant')]: 'a' },
+      { service: 'b', [Symbol('tenant')]: 'a' },
+      runInNewContext("({ tenant: 'a' })")
     ]) {
-      expect(resolveAdminOptions({ selector: good }).selector).toEqual({ tenant: 'a' })
+      expect(() => resolveAdminOptions({ selector: bad as never })).toThrow(
+        'selector must be a record of resource attribute equalities'
+      )
     }
+    expect(reads).toBe(0)
+  })
+
+  it('accepts a record without a prototype', () => {
+    // Scenario: configuration built on a null prototype is still a record.
+    const good = Object.assign(Object.create(null), { tenant: 'a' })
+    expect(resolveAdminOptions({ selector: good }).selector).toEqual({ tenant: 'a' })
   })
 
   it('copies the selector so later mutation by the host does not widen it', () => {

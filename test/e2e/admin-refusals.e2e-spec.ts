@@ -60,9 +60,10 @@ const refused = (options: unknown): string => {
 describe('a service list under a service.name selector', () => {
   it('matches the name against the listed data and leaves it out of the store query', async () => {
     // Scenario: the store echoes a service.name condition back without reading any data.
-    calls.length = 0
-    const listed = (): Promise<Response> =>
-      Promise.resolve(
+    const queried: URL[] = []
+    const listed = (url: string | URL | Request): Promise<Response> => {
+      queried.push(new URL(String(url)))
+      return Promise.resolve(
         new Response(
           JSON.stringify({
             tagValues: [
@@ -72,12 +73,17 @@ describe('a service list under a service.name selector', () => {
           })
         )
       )
+    }
     const scoped = service({ selector: { 'service.name': 'billing' }, fetch: listed })
     await expect(scoped.listServices({ from: 0, to: 1000 })).resolves.toEqual(['billing'])
-    const seen = service({ selector: { 'service.name': 'ghost' } })
+    const seen = service({ selector: { 'service.name': 'ghost' }, fetch: listed })
     await expect(seen.listServices({ from: 0, to: 1000 })).resolves.toEqual([])
-    const url = new URL(calls[0] ?? '')
-    expect([url.searchParams.get('q'), url.searchParams.get('limit')]).toEqual([null, null])
+    expect(
+      queried.map((url) => [url.searchParams.get('q'), url.searchParams.get('limit')])
+    ).toEqual([
+      [null, null],
+      [null, null]
+    ])
   })
 })
 
@@ -98,6 +104,13 @@ describe('option validation at registration', () => {
     ['selector', { selector: { 'bad key!': 'v' } }],
     ['selector', { selector: JSON.parse('{"__proto__":"v"}') as unknown }],
     ['selector', { selector: new Map([['tenant', 'v']]) }],
+    ['selector', { selector: Object.create(Object.assign(Object.create(null), { a: 'v' })) }],
+    ['selector', { selector: Object.defineProperty({}, 'tenant', { value: 'v' }) }],
+    [
+      'selector',
+      { selector: Object.defineProperty({}, 'a', { get: () => 'v', enumerable: true }) }
+    ],
+    ['selector', { selector: { [Symbol('tenant')]: 'v' } }],
     ['selector', { selector: { key: '' } }],
     ['selector', { selector: { key: 4 } }],
     ['selector', { selector: { key: 'a\u0000b' } }],
