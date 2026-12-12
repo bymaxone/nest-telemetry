@@ -3,6 +3,8 @@
  * any request, and names the parameter without echoing its value.
  * @layer e2e
  */
+import { createServer, type Server } from 'node:http'
+
 import 'reflect-metadata'
 
 import { Test } from '@nestjs/testing'
@@ -146,6 +148,38 @@ describe('option validation at registration', () => {
     }).compile()
     expect(await app.get(TraceQueryService).isStoreReachable()).toBe(true)
     await app.close()
+  })
+})
+
+describe('store redirects', () => {
+  const listen = (server: Server): Promise<string> =>
+    new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', () => {
+        resolve(`http://127.0.0.1:${(server.address() as { port: number }).port}`)
+      })
+    })
+
+  it('does not follow a redirect from the store', async () => {
+    // Scenario: a redirect would send a GET to a path or a host the library never chose.
+    const reached: string[] = []
+    const elsewhere = createServer((request, response) => {
+      reached.push(request.url ?? '')
+      response.end('{}')
+    })
+    const target = await listen(elsewhere)
+    const store = createServer((_request, response) => {
+      response.writeHead(302, { location: `${target}/elsewhere` })
+      response.end()
+    })
+    const storeUrl = await listen(store)
+    try {
+      const error = await failure(service({ storeUrl, fetch: undefined }).getTrace(TRACE_ID))
+      expect(error.code).toBe('telemetry.store_unavailable')
+      expect(reached).toEqual([])
+    } finally {
+      store.close()
+      elsewhere.close()
+    }
   })
 })
 

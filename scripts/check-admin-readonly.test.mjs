@@ -23,7 +23,7 @@ const PATHS = "export const SEARCH_PATH = '/api/search'\nexport const READY_PATH
 /** A wrapper that is read-only; each case replaces one part of it. */
 function wrapper({
   arrow = '(url, init) => globalFetch(url, init)',
-  init = '{ headers, signal }',
+  init = "{ headers, signal, redirect: 'error' }",
   extra = ''
 } = {}) {
   return `
@@ -244,7 +244,23 @@ describe('admin read-only gate', () => {
     ],
     [
       'a second send',
-      tree({ 'store-client.ts': wrapper({ extra: 'await send(url, { headers, signal })' }) })
+      tree({
+        'store-client.ts': wrapper({
+          extra: "await send(url, { headers, signal, redirect: 'error' })"
+        })
+      })
+    ],
+    [
+      'a send that does not refuse redirects',
+      tree({ 'store-client.ts': wrapper({ init: '{ headers, signal }' }) })
+    ],
+    [
+      'a send that follows redirects',
+      tree({ 'store-client.ts': wrapper({ init: "{ headers, signal, redirect: 'follow' }" }) })
+    ],
+    [
+      'a redirect policy read from a variable',
+      tree({ 'store-client.ts': wrapper({ init: '{ headers, signal, redirect }' }) })
     ],
     [
       'a path that is not a constant',

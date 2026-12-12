@@ -88,7 +88,7 @@ const EXEMPT: readonly Exemption[] = [
   },
   {
     file: 'admin/store-client.ts',
-    text: 'await send(url, { headers, signal })',
+    text: "await send(url, { headers, signal, redirect: 'error' })",
     reason:
       'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
   },

@@ -107,7 +107,7 @@ export class StoreClient {
     const search = apply(searchParamsToString, new NativeURLSearchParams(query), []) as string
     const url = `${storeUrl}${path}${search === '' ? '' : `?${search}`}`
     try {
-      const response = await send(url, { headers, signal })
+      const response = await send(url, { headers, signal, redirect: 'error' })
       if (response.status === 404 && extra.notFoundIsUndefined === true) {
         await response.body?.cancel()
         return undefined

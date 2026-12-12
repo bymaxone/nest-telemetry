@@ -59,6 +59,7 @@ describe('StoreClient', () => {
     expect(url).toBe('http://tempo:3200/api/search?q=%7B+a%3D%22b+c%22+%7D&limit=5')
     expect(init.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer t' })
     expect(init.signal).toBeInstanceOf(AbortSignal)
+    expect((init as { redirect?: string }).redirect).toBe('error')
   })
 
   it('serialises the query with the method captured at load, so a replaced toString cannot drop it', async () => {

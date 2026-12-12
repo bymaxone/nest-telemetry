@@ -10,10 +10,17 @@ import { entries, freeze, fromEntries, isArray, isInteger } from '../sdk/primord
 import { isIntegerValue } from './number-guards'
 import { NativeTypeError, NativeURL } from './primordials'
 
-/** The platform `fetch` as this surface calls it: a constant URL, headers and an abort signal. */
+/**
+ * The platform `fetch` as this surface calls it: a constant URL, headers, an abort signal and a
+ * refusal of redirects.
+ */
 export type AdminFetch = (
   url: string,
-  init: { readonly headers: Readonly<Record<string, string>>; readonly signal: AbortSignal }
+  init: {
+    readonly headers: Readonly<Record<string, string>>
+    readonly signal: AbortSignal
+    readonly redirect: 'error'
+  }
 ) => Promise<Response>
 
 /** What a host passes to register the surface. Every field is optional. */

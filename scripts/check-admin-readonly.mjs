@@ -15,7 +15,7 @@
  *      the host's injected `fetch` or an arrow `(url, init) => fetch(url, init)` that passes both
  *      parameters through. The call is `send(url, { headers, signal })`: `url` is the local template
  *      `${storeUrl}${path}...`, and the init is an object literal written at the call with only
- *      `headers` and `signal` as keys. A spread, a variable, a computed or quoted-away key, or any
+ *      `headers`, `signal` and a literal `redirect: 'error'`. A spread, a variable, a computed or quoted-away key, or any
  *      other key fails.
  *   2. The name `fetch` is plumbing. Outside that arrow it may only be declared as an option in
  *      `admin-options.ts`, or read as `options.fetch` or `this.options.fetch`. Referencing it any
@@ -28,7 +28,7 @@
  *      fails.
  *   4. Nothing names a way to change the request: a member or key named `method`, `body`,
  *      `agent`, `dispatcher` or `redirect`, whether dotted, quoted, computed from a literal or
- *      assigned later (`init.method = 'POST'`). Writes to `headers` use only the keys `Accept` and
+ *      assigned later (`init.method = 'POST'`). The one exception is a literal `redirect: 'error'`. Writes to `headers` use only the keys `Accept` and
  *      `Authorization`.
  *   5. Nothing reads a name it cannot show: an element access or a destructuring with a computed
  *      name, `Reflect.get`/`has`/`set` with a non-literal key, `Reflect.apply`/`construct`, `eval`,
@@ -63,7 +63,7 @@ const PATHS_FILE = 'store-paths.ts'
 const WRAPPER_CLASS = 'StoreClient'
 const WRAPPER_METHOD = 'getText'
 const STORE_CALLS = new Set(['getJson', 'getText'])
-const INIT_KEYS = new Set(['headers', 'signal'])
+const INIT_KEYS = new Set(['headers', 'signal', 'redirect'])
 const HEADER_KEYS = new Set(['Accept', 'Authorization'])
 const REQUEST_SHAPERS = new Set(['method', 'body', 'agent', 'dispatcher', 'redirect'])
 const GLOBAL_ROOTS = new Set(['globalThis', 'global', 'self', 'window', 'process'])
@@ -247,6 +247,21 @@ function isConstantPath(node, constants, file) {
   return false
 }
 
+/** Whether a declaration can only refuse redirects: `redirect: 'error'`, as a value or a type. */
+function isRefusedRedirect(node) {
+  if (ts.isPropertyAssignment(node)) {
+    const value = unwrap(node.initializer)
+    return ts.isStringLiteral(value) && value.text === 'error'
+  }
+  const type = ts.isPropertySignature(node) ? node.type : undefined
+  return (
+    type !== undefined &&
+    ts.isLiteralTypeNode(type) &&
+    ts.isStringLiteral(type.literal) &&
+    type.literal.text === 'error'
+  )
+}
+
 /** Checks the `send(url, init)` call and the `url` it is given. */
 function checkSend(file, source, call, wrapper) {
   const [url, init, ...rest] = call.arguments
@@ -267,6 +282,10 @@ function checkSend(file, source, call, wrapper) {
         fail(file, source, property, 'puts something other than headers and signal in the init')
       }
     }
+    const refuses = initNode.properties.some(
+      (property) => declaredName(property.name) === 'redirect' && isRefusedRedirect(property)
+    )
+    if (!refuses) fail(file, source, init, "does not set `redirect: 'error'` in the init")
   }
   if (!ts.isIdentifier(unwrap(url)) || unwrap(url).text !== 'url') {
     fail(file, source, url, 'sends to something other than the local url')
@@ -492,7 +511,8 @@ function check(file, constants) {
       ts.isMethodSignature(node)
     ) {
       const declared = declaredName(node.name)
-      if (declared !== null && REQUEST_SHAPERS.has(declared)) {
+      const refusal = declared === 'redirect' && isRefusedRedirect(node)
+      if (declared !== null && REQUEST_SHAPERS.has(declared) && !refusal) {
         fail(file, source, node, `declares "${declared}", a way to change the request`)
       }
       if (declared === 'fetch' && name !== OPTIONS_FILE) {
