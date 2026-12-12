@@ -313,7 +313,7 @@ The count is the number of failed exports since the process started. It lives on
 
 ### Trace query
 
-`@bymax-one/nest-telemetry/admin` reads traces back from Grafana Tempo so an application can offer an operator a trace view without handing out the store. It sends `GET` requests only, to fixed paths (`/api/search`, `/api/v2/search/tag/resource.service.name/values`, `/api/v2/traces/<id>` and `/ready`), and it imports no OpenTelemetry package. `./admin` writes nothing to the store.
+`@bymax-one/nest-telemetry/admin` reads traces back from Grafana Tempo so an application can offer an operator a trace view without handing out the store. It sends `GET` requests only, to fixed paths, and it imports no OpenTelemetry package. `./admin` writes nothing to the store.
 
 ```ts
 import { Module } from '@nestjs/common'
