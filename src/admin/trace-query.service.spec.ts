@@ -284,7 +284,7 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
   })
 })
 
-describe('TraceQueryService with maxLimit below the default limit', () => {
+describe('TraceQueryService default limit and maxLimit', () => {
   it.each([
     [5, 5],
     [50, 20]
