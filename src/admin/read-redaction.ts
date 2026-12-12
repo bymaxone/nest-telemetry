@@ -28,13 +28,13 @@ const STATEMENT_KEYS = new NativeSet(['db.statement', 'db.query.text'])
 /** Characters an address or a name is written with, and the zone of an IPv6 address. */
 const TOKEN = /[\w.:]+(?:%[\w.-]+)?/g
 const ZONE = /%.*$/
-/** A dotted quad, with its port, that has no letter, `_` or dot before it and no letter or `_` after. */
+/** A dotted quad and its port; `host1.2.3.4` and a longer dotted number are left alone. */
 const IPV4 = /(?<![\w.])(\d{1,3}(?:\.\d{1,3}){2})\.\d{1,3}(?::\d+)?(?!\w|\.\d)/g
 /** Two hex groups in a row, each closed by a colon: what an IPv6 address has and a host does not. */
 const IPV6 = /(?:^|:)[0-9a-f]*:[0-9a-f]*:/i
 /** The last group, before a colon that only punctuates the end. */
 const LAST_GROUP = /:[^:]*((?<!:):)?$/
-/** `[address]` or `[address]:port` around an address that has been masked. */
+/** `[token]` or `[token]:port` around a token that ends in a masked group. */
 const BRACKETED = /\[([\w.:]*[.:]x)\](?::\d+)?/g
 
 /**

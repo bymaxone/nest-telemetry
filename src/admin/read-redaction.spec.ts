@@ -82,7 +82,7 @@ describe('read-back redaction', () => {
     ['/203.0.113.5:443', '/203.0.113.x'],
     ['203.0.113.5.', '203.0.113.x.']
   ])('masks an address inside other text: %j', (value, masked) => {
-    // Scenario: a neighbouring character does not carry an address out.
+    // Scenario: a neighbouring separator does not carry an address out.
     expect(maskClientAddress(value)).toBe(masked)
   })
 
