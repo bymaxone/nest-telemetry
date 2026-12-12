@@ -44,4 +44,26 @@ describe('TraceQueryException', () => {
     expect(error.cause).toBe(cause)
     expect(JSON.stringify(error.getResponse())).not.toContain('10.0.0.1')
   })
+
+  it.each([
+    ['telemetry.invalid_query', 'The query is not valid.'],
+    ['telemetry.limit_exceeded', 'The query exceeds a configured limit.'],
+    ['telemetry.store_unavailable', 'The trace store is unavailable.'],
+    ['telemetry.not_configured', 'The trace store is not configured.'],
+    ['telemetry.trace_not_found', 'The trace was not found.']
+  ] as const)('gives %s its library message, with no details', (code, message) => {
+    // Scenario: each code has one fixed library text; absent details leave no key behind.
+    const error = new TraceQueryException(code)
+    expect(error.getResponse()).toStrictEqual({ code, message })
+    expect(Object.keys(error.getResponse() as object)).toEqual(['code', 'message'])
+    expect(error.cause).toBeUndefined()
+  })
+
+  it('keeps a falsy-looking but defined cause and details', () => {
+    // Scenario: a cause or details that is given is kept, not dropped.
+    const cause = new Error('boom')
+    const error = new TraceQueryException('telemetry.invalid_query', { parameter: 'p' }, cause)
+    expect(error.cause).toBe(cause)
+    expect(Object.keys(error.getResponse() as object)).toEqual(['code', 'message', 'details'])
+  })
 })

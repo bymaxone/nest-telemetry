@@ -2,7 +2,12 @@
  * @fileoverview Tests option defaulting and validation of the trace query surface.
  * @layer admin
  */
-import { ADMIN_DEFAULTS, ADMIN_CEILINGS, resolveAdminOptions } from './admin-options'
+import {
+  ADMIN_DEFAULTS,
+  ADMIN_CEILINGS,
+  hasControlCharacter,
+  resolveAdminOptions
+} from './admin-options'
 
 describe('resolveAdminOptions', () => {
   it('applies every default when nothing is given and leaves the store unset', () => {
@@ -130,5 +135,170 @@ describe('resolveAdminOptions', () => {
   it('refuses a non-object options value', () => {
     // Scenario: forRoot(null) fails at registration.
     expect(() => resolveAdminOptions(null as never)).toThrow('options')
+  })
+})
+
+const PREFIX = 'BymaxTelemetryAdminModule: '
+
+/**
+ * Resolves options and returns the thrown message, failing when nothing is thrown.
+ *
+ * @param options - The options to resolve.
+ * @returns The message of the refusal.
+ */
+function refusalOf(options: unknown): string {
+  try {
+    resolveAdminOptions(options as never)
+  } catch (error) {
+    expect(error).toBeInstanceOf(TypeError)
+    return (error as Error).message
+  }
+  throw new Error('expected a refusal')
+}
+
+describe('numeric option refusals', () => {
+  it('pins every default and ceiling to its documented value', () => {
+    // Scenario: a changed ceiling or default would silently widen or shrink a bound.
+    expect(ADMIN_CEILINGS.maxWindowMs).toBe(604_800_000)
+    expect(ADMIN_DEFAULTS.maxWindowMs).toBe(21_600_000)
+    expect(ADMIN_CEILINGS.maxResponseBytes).toBe(33_554_432)
+    expect(ADMIN_DEFAULTS.maxResponseBytes).toBe(4_194_304)
+  })
+
+  it.each(Object.keys(ADMIN_CEILINGS) as (keyof typeof ADMIN_CEILINGS)[])(
+    'words the %s refusals exactly and accepts one at the ceiling',
+    (name) => {
+      // Scenario: a non-integer and an over-ceiling value each name the option and the reason.
+      const ceiling = ADMIN_CEILINGS[name]
+      expect(refusalOf({ [name]: 0 })).toBe(`${PREFIX}${name} must be a positive integer`)
+      expect(refusalOf({ [name]: '5' })).toBe(`${PREFIX}${name} must be a positive integer`)
+      expect(refusalOf({ [name]: ceiling + 1 })).toBe(`${PREFIX}${name} must not exceed ${ceiling}`)
+      expect(resolveAdminOptions({ [name]: 1 })[name]).toBe(1)
+      expect(resolveAdminOptions({ [name]: ceiling })[name]).toBe(ceiling)
+    }
+  )
+})
+
+describe('hasControlCharacter', () => {
+  it.each([
+    ['', false],
+    ['a', false],
+    [' ', false],
+    ['~', false],
+    ['\u0080', false],
+    ['\u0000', true],
+    ['\u001f', true],
+    ['\u007f', true],
+    ['ab\u0000', true],
+    ['a\nb', true]
+  ])('classifies %j', (text, expected) => {
+    // Scenario: codes below 32 and 127 are control characters; 32 and 126 are not.
+    expect(hasControlCharacter(text)).toBe(expected)
+  })
+})
+
+describe('storeUrl refusals', () => {
+  it.each([
+    [5, 'must be a string'],
+    ['not a url', 'must be an absolute http or https address'],
+    ['file:///etc/passwd', 'must use http or https'],
+    ['http://user@tempo:3200', 'must not carry credentials'],
+    ['http://:pw@tempo:3200', 'must not carry credentials'],
+    ['http://tempo:3200?x=1', 'must not carry a query or a fragment'],
+    ['http://tempo:3200#x', 'must not carry a query or a fragment'],
+    ['http://tempo:3200/?', 'must not carry a query or a fragment'],
+    ['http://tempo:3200/#', 'must not carry a query or a fragment']
+  ])('words the refusal of %j', (value, reason) => {
+    // Scenario: each rule has its own reason and names only the option.
+    expect(refusalOf({ storeUrl: value })).toBe(`${PREFIX}storeUrl ${reason}`)
+  })
+
+  it('strips every trailing slash and keeps the rest of the path', () => {
+    // Scenario: a run of slashes would double up when a constant path is appended.
+    expect(resolveAdminOptions({ storeUrl: 'http://tempo:3200/a//' }).storeUrl).toBe(
+      'http://tempo:3200/a'
+    )
+    expect(resolveAdminOptions({ storeUrl: 'http://tempo:3200//' }).storeUrl).toBe(
+      'http://tempo:3200'
+    )
+    expect(resolveAdminOptions({ storeUrl: 'http://tempo:3200/a/b' }).storeUrl).toBe(
+      'http://tempo:3200/a/b'
+    )
+  })
+})
+
+describe('selector refusals', () => {
+  it.each([
+    ['a string', 'x'],
+    ['a number', 5],
+    ['null', null],
+    ['an array', []]
+  ])('refuses %s as the whole selector with the exact reason', (_label, value) => {
+    // Scenario: only a record is a selector.
+    expect(refusalOf({ selector: value })).toBe(
+      `${PREFIX}selector must be a record of resource attribute equalities`
+    )
+  })
+
+  it.each(['1a', 'a b', '', '-a', 'a'.repeat(129)])('refuses the key %j', (key) => {
+    // Scenario: a key must start with a letter or underscore and stay within 128 characters.
+    expect(refusalOf({ selector: { [key]: 'x' } })).toBe(
+      `${PREFIX}selector has a key that is not an attribute name`
+    )
+  })
+
+  it.each(['a', 'ab', '_a', 'a.b-c_d9', 'a'.repeat(128)])('accepts the key %j', (key) => {
+    // Scenario: dotted names and the 128-character limit are valid.
+    expect(resolveAdminOptions({ selector: { [key]: 'x' } }).selector).toEqual({ [key]: 'x' })
+  })
+
+  it.each([5, '', 'a\nb', 'a\u007fb', 'a'.repeat(257)])('refuses the value %j', (value) => {
+    // Scenario: a value is a short single-line string.
+    expect(refusalOf({ selector: { a: value } })).toBe(
+      `${PREFIX}selector has a value that is not a short single-line string`
+    )
+  })
+
+  it('accepts a value of exactly 256 characters', () => {
+    // Scenario: the limit is inclusive.
+    const value = 'v'.repeat(256)
+    expect(resolveAdminOptions({ selector: { a: value } }).selector).toEqual({ a: value })
+  })
+})
+
+describe('remaining option refusals', () => {
+  it.each([
+    ['authorization', 'a\r\nb', 'must be a non-empty single-line string'],
+    ['authorization', '', 'must be a non-empty single-line string'],
+    ['authorization', 5, 'must be a non-empty single-line string'],
+    ['retentionHours', 0, 'must be a positive integer'],
+    ['retentionHours', -3, 'must be a positive integer'],
+    ['retentionHours', 1.5, 'must be a positive integer'],
+    ['retentionHours', '5', 'must be a positive integer'],
+    ['includeExceptionStacks', 1, 'must be a boolean'],
+    ['fetch', 5, 'must be a function'],
+    ['isGlobal', 'yes', 'must be a boolean']
+  ])('words the refusal of %s = %j', (name, value, reason) => {
+    // Scenario: each option names itself and the reason.
+    expect(refusalOf({ [name]: value })).toBe(`${PREFIX}${name} ${reason}`)
+  })
+
+  it.each([null, 5, 'x', undefined])('refuses %j as the whole options value', (value) => {
+    // Scenario: forRoot with a non-object fails at registration.
+    expect(refusalOf(value)).toBe(`${PREFIX}options must be an object`)
+  })
+
+  it('accepts a minimal retention, false flags and passes isGlobal through', () => {
+    // Scenario: valid values are kept, and unset flags default to false.
+    expect(resolveAdminOptions({ retentionHours: 1 }).retentionHours).toBe(1)
+    expect(resolveAdminOptions({}).retentionHours).toBeUndefined()
+    expect(resolveAdminOptions({}).fetch).toBeUndefined()
+    expect(resolveAdminOptions({}).isGlobal).toBe(false)
+    expect(resolveAdminOptions({ isGlobal: true }).isGlobal).toBe(true)
+    expect(resolveAdminOptions({ isGlobal: false }).isGlobal).toBe(false)
+    expect(resolveAdminOptions({ includeExceptionStacks: false }).includeExceptionStacks).toBe(
+      false
+    )
+    expect(resolveAdminOptions({ authorization: 'Bearer x' }).authorization).toBe('Bearer x')
   })
 })

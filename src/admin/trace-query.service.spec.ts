@@ -256,3 +256,79 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
     })
   })
 })
+
+/** A service whose store records the signal it was sent and rejects when that signal is aborted. */
+function signalled(): { service: TraceQueryService; signals: AbortSignal[] } {
+  const signals: AbortSignal[] = []
+  const fetch: AdminFetch = (_url, init) => {
+    signals.push(init.signal)
+    return init.signal.aborted
+      ? Promise.reject(new Error('aborted'))
+      : Promise.resolve(new Response('{}', { status: 200 }))
+  }
+  return {
+    service: new TraceQueryService(resolveAdminOptions({ storeUrl: 'http://t:3200', fetch })),
+    signals
+  }
+}
+
+describe('TraceQueryService caller signal', () => {
+  it('hands the caller signal to the store for every read', async () => {
+    // Scenario: aborting the caller signal cancels the request instead of being dropped.
+    const gone = AbortSignal.abort(new Error('stop'))
+    const { service: svc, signals } = signalled()
+    const range = { from: 0, to: 1000 }
+    expect((await rejection(svc.searchTraces(range, gone))).code).toBe(
+      'telemetry.store_unavailable'
+    )
+    expect((await rejection(svc.listServices(range, gone))).code).toBe(
+      'telemetry.store_unavailable'
+    )
+    expect((await rejection(svc.getTrace(TRACE, gone))).code).toBe('telemetry.store_unavailable')
+    expect(await svc.isStoreReachable(gone)).toBe(false)
+    expect(signals).toHaveLength(4)
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+  })
+})
+
+describe('TraceQueryService search and list shape', () => {
+  it('leaves hasError unknown when the search is not for errors', async () => {
+    // Scenario: only an error filter makes hasError a fact.
+    const hit = { traceID: TRACE, startTimeUnixNano: '1700000000000000000' }
+    const { service: svc } = service(() => json({ traces: [hit] }))
+    const hits = await svc.searchTraces({ from: 0, to: 1000 })
+    expect(hits[0]?.hasError).toBeNull()
+  })
+
+  it('sends no q for a service list without a selector, and refuses extra keys', async () => {
+    // Scenario: an unscoped list asks for every service; an extra key is refused, not dropped.
+    const { service: svc, urls } = service(() => json({ tagValues: [] }))
+    await svc.listServices({ from: 0, to: 1000 })
+    expect(new URL(urls[0] ?? '').searchParams.has('q')).toBe(false)
+    for (const extra of [{ service: 'x' }, { limit: 5 }, { from2: 1 }]) {
+      const error = await rejection(svc.listServices({ from: 0, to: 1000, ...extra } as never))
+      expect(error.code).toBe('telemetry.invalid_query')
+      expect(error.getResponse()).toMatchObject({ details: { parameter: 'query' } })
+    }
+    expect(urls).toHaveLength(1)
+  })
+
+  it('refuses a list query that is null or an array, naming query', async () => {
+    // Scenario: only a plain object is a range.
+    const { service: svc } = service(() => json({}))
+    for (const bad of [null, [], [1, 2]]) {
+      const error = await rejection(svc.listServices(bad as never))
+      expect(error.code).toBe('telemetry.invalid_query')
+      expect(error.getResponse()).toMatchObject({ details: { parameter: 'query' } })
+    }
+  })
+
+  it('refuses an id object that prints as a valid trace id, naming traceId', async () => {
+    // Scenario: only a string reaches the path, even when its text form would match.
+    const { service: svc, urls } = service(() => json({}))
+    const error = await rejection(svc.getTrace({ toString: () => TRACE } as never))
+    expect(error.code).toBe('telemetry.invalid_query')
+    expect(error.getResponse()).toMatchObject({ details: { parameter: 'traceId' } })
+    expect(urls).toHaveLength(0)
+  })
+})

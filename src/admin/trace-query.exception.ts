@@ -48,11 +48,7 @@ export class TraceQueryException extends HttpException {
    */
   constructor(code: TelemetryAdminErrorCode, details?: TraceQueryErrorDetails, cause?: unknown) {
     const { status, message } = DESCRIPTIONS[code]
-    super(
-      details === undefined ? { code, message } : { code, message, details },
-      status,
-      cause === undefined ? undefined : { cause }
-    )
+    super(details === undefined ? { code, message } : { code, message, details }, status, { cause })
     this.code = code
   }
 }

@@ -36,6 +36,14 @@ describe('BymaxTelemetryAdminModule', () => {
     )
   })
 
+  it('exports the service from both registrations', () => {
+    // Scenario: a host module that imports this one can inject TraceQueryService only if exported.
+    expect(BymaxTelemetryAdminModule.forRoot().exports).toEqual([TraceQueryService])
+    expect(BymaxTelemetryAdminModule.forRootAsync({ useFactory: () => ({}) }).exports).toEqual([
+      TraceQueryService
+    ])
+  })
+
   it('is not global unless asked', () => {
     // Scenario: isGlobal defaults to false and follows the option.
     expect(BymaxTelemetryAdminModule.forRoot().global).toBe(false)

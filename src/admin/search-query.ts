@@ -7,8 +7,9 @@
  * scope and the caller's conditions; two filters joined by an AND would match one in-scope span
  * and another span that satisfies the caller, and leak the second.
  */
-import { NativeSet, entries, isArray, isFiniteNumber, isInteger, keys } from '../sdk/primordials'
+import { NativeSet, entries, isArray, isInteger, keys } from '../sdk/primordials'
 import { hasControlCharacter, type ResolvedAdminOptions } from './admin-options'
+import { isFiniteValue, isIntegerValue } from './number-guards'
 import { ceil, floor } from './primordials'
 import { TraceQueryException } from './trace-query.exception'
 
@@ -173,8 +174,8 @@ export function parseSearchQuery(
   if (typeof input !== 'object' || input === null || isArray(input)) throw invalid('query')
   if (keys(input).some((key) => !KNOWN_KEYS.has(key))) throw invalid('query')
   const { from, to } = input
-  if (typeof from !== 'number' || !isFiniteNumber(from)) throw invalid('from')
-  if (typeof to !== 'number' || !isFiniteNumber(to)) throw invalid('to')
+  if (!isFiniteValue(from)) throw invalid('from')
+  if (!isFiniteValue(to)) throw invalid('to')
   if (from >= to) throw invalid('to')
   if (to - from > options.maxWindowMs) throw exceeded('to')
 
@@ -196,7 +197,7 @@ export function parseSearchQuery(
   const { minDurationMs, maxDurationMs } = readDurations(input, options)
 
   const { limit = DEFAULT_SEARCH_LIMIT } = input
-  if (typeof limit !== 'number' || !isInteger(limit) || limit <= 0) throw invalid('limit')
+  if (!isIntegerValue(limit) || limit <= 0) throw invalid('limit')
   if (limit > options.maxLimit) throw exceeded('limit')
 
   return {

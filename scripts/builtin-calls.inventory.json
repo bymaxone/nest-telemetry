@@ -49,7 +49,7 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.includes": {
-    "count": 2,
+    "count": 1,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.indexOf": {

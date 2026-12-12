@@ -77,7 +77,7 @@ export function padTraceId(value: unknown): string | null {
  * @returns Lowercase hex, or null when it is neither spelling of that length.
  */
 export function hexOfId(value: unknown, bytes: number): string | null {
-  if (typeof value !== 'string' || value === '') return null
+  if (typeof value !== 'string') return null
   if (value.length === bytes * 2 && HEX.test(value)) return value.toLowerCase()
   if (!BASE64.test(value)) return null
   const decoded = bufferFrom(value, 'base64')
@@ -89,7 +89,7 @@ export function hexOfId(value: unknown, bytes: number): string | null {
  * @returns The exact value, or undefined when it is not 1 to 20 digits.
  */
 function nanos(value: unknown): bigint | undefined {
-  const text = typeof value === 'number' && isSafeInteger(value) ? toText(value) : value
+  const text = isSafeInteger(value) ? toText(value) : value
   return typeof text === 'string' && NANOS.test(text) ? toBigInt(text) : undefined
 }
 
@@ -109,7 +109,6 @@ function millis(difference: bigint): number {
  */
 function flatten(value: unknown): string | undefined {
   const dict = asDict(value)
-  if (dict === undefined) return undefined
   const text = own(dict, 'stringValue')
   if (typeof text === 'string') return text
   for (const key of ['intValue', 'doubleValue', 'boolValue']) {
@@ -262,15 +261,26 @@ function collectSpans(trace: Dict, options: ResolvedAdminOptions): RawSpan[] {
 }
 
 /**
+ * @param left - A value.
+ * @param right - A value of the same kind.
+ * @returns -1, 0 or 1.
+ */
+function order<T extends bigint | string>(left: T, right: T): number {
+  if (left < right) return -1
+  return left > right ? 1 : 0
+}
+
+/**
  * @param left - A span.
  * @param right - A span.
  * @returns Their order: start, then name, then id.
  */
 function compareSpans(left: RawSpan, right: RawSpan): number {
-  if (left.start !== right.start) return left.start < right.start ? -1 : 1
-  if (left.name !== right.name) return left.name < right.name ? -1 : 1
-  if (left.spanId !== right.spanId) return left.spanId < right.spanId ? -1 : 1
-  return 0
+  return (
+    order(left.start, right.start) ||
+    order(left.name, right.name) ||
+    order(left.spanId, right.spanId)
+  )
 }
 
 /**
@@ -320,7 +330,7 @@ export function normalizeTrace(
   if (first === undefined) return undefined
   const origin = first.start
   let latest = first.end
-  for (const item of spans) if (item.end > latest) latest = item.end
+  for (const item of spans) if (order(item.end, latest) === 1) latest = item.end
   const kept: SpanView[] = spans.slice(0, options.maxSpans).map((raw) => ({
     spanId: raw.spanId,
     parentSpanId: hexOfId(own(raw.dict, 'parentSpanId'), 8),
@@ -367,9 +377,7 @@ export function normalizeSearch(
     const rootName = own(hit, 'rootTraceName')
     const counts = asList(own(hit, 'spanSets'))
       .map((set) => own(asDict(set), 'matched'))
-      .filter(
-        (matched): matched is number => typeof matched === 'number' && isFiniteNumber(matched)
-      )
+      .filter((matched): matched is number => isFiniteNumber(matched))
     summaries.push({
       traceId,
       rootService: !scoped && typeof rootService === 'string' ? rootService : null,

@@ -3,7 +3,7 @@
  * nanoseconds, status, kinds, attribute flattening, scope, caps and ordering.
  * @layer admin
  */
-import { resolveAdminOptions } from './admin-options'
+import { resolveAdminOptions, type ResolvedAdminOptions } from './admin-options'
 import {
   hexOfId,
   normalizeSearch,
@@ -58,7 +58,10 @@ function body(resources: { attrs: unknown[]; spans: unknown[] }[], status?: stri
   }
 }
 
-const open = resolveAdminOptions({})
+let open: ResolvedAdminOptions
+beforeAll(() => {
+  open = resolveAdminOptions({})
+})
 const svc = (name: string, extra: unknown[] = []): unknown[] => [
   str('service.name', name),
   ...extra
@@ -597,5 +600,213 @@ describe('normalizeServices', () => {
     expect(normalizeServices(body, 1)).toEqual(['a'])
     expect(normalizeServices(undefined, 10)).toEqual([])
     expect(normalizeServices({ tagValues: 'x' }, 10)).toEqual([])
+  })
+})
+
+describe('id spellings', () => {
+  it('accepts only whole hex ids and whole base64 ids', () => {
+    // Scenario: junk before or after a valid-looking id must refuse the id, not be skipped over.
+    const padded = b64('00f067aa0ba902b7')
+    expect(padTraceId('g1')).toBeNull()
+    expect(padTraceId('1g')).toBeNull()
+    expect(hexOfId('zzzzzzzzzzzzzzz1', 8)).toBeNull()
+    expect(hexOfId('1zzzzzzzzzzzzzzz', 8)).toBeNull()
+    expect(hexOfId(`${padded}!`, 8)).toBeNull()
+    expect(hexOfId(`!${padded}`, 8)).toBeNull()
+    expect(hexOfId(padded, 8)).toBe('00f067aa0ba902b7')
+  })
+
+  it('does not take a hex string of the wrong length as an id', () => {
+    // Scenario: hex that is not exactly bytes * 2 characters is read as base64 and has the wrong size.
+    expect(hexOfId('abcd', 8)).toBeNull()
+    expect(hexOfId('00f067aa0ba902b7', 16)).toBeNull()
+    expect(hexOfId('', 0)).toBeNull()
+  })
+})
+
+describe('nanosecond times', () => {
+  const startOf = (value: unknown): number | null | undefined =>
+    normalizeSearch({ traces: [{ traceID: TRACE, startTimeUnixNano: value }] }, false, false)[0]
+      ?.startTimeMs
+
+  it.each([
+    ['trailing junk', '12x'],
+    ['leading junk', 'x12'],
+    ['21 digits', '1'.repeat(21)],
+    ['a bigint', 5_000_000n],
+    ['a one-element array', ['5000000']],
+    ['an unsafe integer', 2 ** 60],
+    ['a fraction', 1.5],
+    ['an empty string', '']
+  ])('refuses %s', (_label, value) => {
+    // Scenario: only a digit string, or a number that is exactly representable, is a time.
+    expect(startOf(value)).toBeUndefined()
+  })
+
+  it('reads a safe integer number and a 20-digit string', () => {
+    // Scenario: a store that sends the time as a JSON number still gets the exact value.
+    expect(startOf(5_000_000)).toBe(5)
+    expect(startOf('12345678901234567890')).toBe(12_345_678_901_234)
+  })
+})
+
+describe('body shape guards', () => {
+  const valid = body([{ attrs: svc('api'), spans: [span()] }]) as { trace: object }
+
+  it('answers undefined unless the body and its trace are plain objects', () => {
+    // Scenario: null, arrays and functions are not objects of the store's JSON, whatever they carry.
+    expect(normalizeTrace(valid, TRACE, open)).toBeDefined()
+    expect(normalizeTrace(null, TRACE, open)).toBeUndefined()
+    expect(normalizeTrace({ trace: null }, TRACE, open)).toBeUndefined()
+    expect(normalizeTrace(Object.assign([], valid), TRACE, open)).toBeUndefined()
+    expect(normalizeTrace({ trace: Object.assign([], valid.trace) }, TRACE, open)).toBeUndefined()
+    expect(
+      normalizeTrace(
+        Object.assign(() => undefined, valid),
+        TRACE,
+        open
+      )
+    ).toBeUndefined()
+  })
+})
+
+describe('attribute unions', () => {
+  const attributesOf = (attributes: unknown[]): Record<string, string> | undefined =>
+    normalizeTrace(body([{ attrs: svc('api'), spans: [span({ attributes })] }]), TRACE, open)
+      ?.spans[0]?.attributes
+
+  it('reads bytes and empty containers, and drops a union that holds nothing', () => {
+    // Scenario: bytesValue is kept as text; a missing list is an empty one; an unreadable value is no attribute.
+    expect(
+      attributesOf([
+        { key: 'raw', value: { bytesValue: 'YWJj' } },
+        { key: 'arr', value: { arrayValue: {} } },
+        { key: 'arr2', value: { arrayValue: { values: 'x' } } },
+        { key: 'none', value: {} },
+        { key: 'badlist', value: { kvlistValue: 'x' } }
+      ])
+    ).toEqual({ raw: 'YWJj', arr: '[]', arr2: '[]' })
+  })
+
+  it('skips unusable pairs of a key-value list', () => {
+    // Scenario: a pair without a string key or a readable value is left out and cannot erase another.
+    expect(
+      attributesOf([
+        {
+          key: 'kv',
+          value: {
+            kvlistValue: {
+              values: [
+                str('q', 'v'),
+                str('k', 'a'),
+                { value: { stringValue: 'nokey' } },
+                { key: 5, value: { stringValue: 'num' } },
+                { key: 'k', value: {} }
+              ]
+            }
+          }
+        }
+      ])
+    ).toEqual({ kv: '{"q":"v","k":"a"}' })
+  })
+
+  it('drops empty keys and keeps the first of a repeated key', () => {
+    // Scenario: an attribute list names each key once; the first value wins.
+    expect(
+      attributesOf([str('', 'x'), str('dup', 'first'), str('dup', 'second'), str('after', '1')])
+    ).toEqual({ dup: 'first', after: '1' })
+  })
+})
+
+describe('kinds and ordering', () => {
+  const orderOf = (spans: unknown[]): string[] | undefined =>
+    normalizeTrace(body([{ attrs: svc('api'), spans }]), TRACE, open)?.spans.map((s) => s.name)
+
+  it('reads kind 0 and refuses names that are not a prefixed kind', () => {
+    // Scenario: only SPAN_KIND_ plus a known word is a kind; the prefix is not optional.
+    const kinds = [
+      0,
+      'SPAN_KIND_BOGUS',
+      'SPAN_KIND_UNSPECIFIED',
+      'abcdefghijserver',
+      'SPAN_KIND_CONSUMER'
+    ]
+    const view = normalizeTrace(
+      body([
+        {
+          attrs: svc('api'),
+          spans: kinds.map((kind, index) => span({ id: `000000000000000${index}`, kind }))
+        }
+      ]),
+      TRACE,
+      open
+    )
+    expect(view?.spans.map((s) => s.kind)).toEqual([
+      'unspecified',
+      'unspecified',
+      'unspecified',
+      'unspecified',
+      'consumer'
+    ])
+  })
+
+  it('orders by start before name, and by name whatever order the store sent', () => {
+    // Scenario: an earlier start wins over a smaller name; equal starts fall back to the name.
+    expect(
+      orderOf([
+        span({ id: '0000000000000001', name: 'a', start: T0 + 1_000_000n }),
+        span({ id: '0000000000000002', name: 'z', start: T0 })
+      ])
+    ).toEqual(['z', 'a'])
+    const named = ['a', 'b', 'c'].map((name, index) =>
+      span({ id: `000000000000000${index}`, name })
+    )
+    expect(orderOf(named)).toEqual(['a', 'b', 'c'])
+    expect(orderOf([...named].reverse())).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps a span that ends the moment it starts, and measures to the latest end', () => {
+    // Scenario: a zero-length span is valid; the trace lasts until the latest end, not the last start.
+    const view = normalizeTrace(
+      body([
+        {
+          attrs: svc('api'),
+          spans: [
+            span({ id: '0000000000000001', start: T0, end: T0 + 10_000_000n }),
+            span({ id: '0000000000000002', start: T0 + 1_000_000n, end: T0 + 1_000_000n })
+          ]
+        }
+      ]),
+      TRACE,
+      open
+    )
+    expect(view?.spans.map((s) => s.durationMs)).toEqual([10, 0])
+    expect(view?.durationMs).toBe(10)
+  })
+})
+
+describe('events and counts', () => {
+  it('drops an event without a name', () => {
+    // Scenario: an empty event name is as useless as a missing one.
+    const events = [
+      { name: '', timeUnixNano: T0.toString() },
+      { name: 'ok', timeUnixNano: T0.toString() }
+    ]
+    const view = normalizeTrace(
+      body([{ attrs: svc('api'), spans: [span({ events })] }]),
+      TRACE,
+      open
+    )
+    expect(view?.spans[0]?.events.map((e) => e.name)).toEqual(['ok'])
+  })
+
+  it('counts only finite matched numbers', () => {
+    // Scenario: an infinite count is not a count, so no count is reported.
+    const hit = {
+      traceID: TRACE,
+      startTimeUnixNano: T0.toString(),
+      spanSets: [{ matched: Infinity }, { matched: Number.NaN }]
+    }
+    expect(normalizeSearch({ traces: [hit] }, false, false)[0]?.spanCount).toBeNull()
   })
 })

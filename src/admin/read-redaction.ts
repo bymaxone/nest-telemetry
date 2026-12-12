@@ -35,8 +35,7 @@ export function maskClientAddress(value: string): string {
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) {
     return value.replace(/\.\d{1,3}$/, '.x')
   }
-  if (value.includes(':')) return value.replace(/:[^:]*$/, ':x')
-  return value
+  return value.replace(/:[^:]*$/, ':x')
 }
 
 /**
@@ -62,7 +61,7 @@ export function redactReadAttribute(
     STATEMENT_KEYS.has(key) &&
     (all['db.system'] === 'redis' || all['db.system.name'] === 'redis')
   ) {
-    return value.trim().replace(/\s[\s\S]*$/, '')
+    return value.trim().replace(/\s[\s\S]*/, '')
   }
   return value
 }

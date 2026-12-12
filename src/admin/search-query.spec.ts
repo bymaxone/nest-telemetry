@@ -2,11 +2,14 @@
  * @fileoverview Tests the validation of a search and the single span filter built from it.
  * @layer admin
  */
-import { resolveAdminOptions } from './admin-options'
+import { resolveAdminOptions, type ResolvedAdminOptions } from './admin-options'
 import { escapeTraceQlString, parseSearchQuery } from './search-query'
 import { TraceQueryException } from './trace-query.exception'
 
-const options = resolveAdminOptions({ selector: { 'service.namespace': 'shop' } })
+let options: ResolvedAdminOptions
+beforeAll(() => {
+  options = resolveAdminOptions({ selector: { 'service.namespace': 'shop' } })
+})
 const HOUR = 3_600_000
 const base = { from: 1_700_000_000_000, to: 1_700_000_000_000 + HOUR }
 
@@ -182,5 +185,65 @@ describe('parseSearchQuery', () => {
     const parsed = parseSearchQuery({ from: 1500, to: 3500 }, resolveAdminOptions({}))
     expect(parsed.startSeconds).toBe(1)
     expect(parsed.endSeconds).toBe(4)
+  })
+})
+
+/** The parameter a refusal names, or undefined when the call did not throw. */
+function parameterOf(run: () => unknown): unknown {
+  const body = failure(run)?.getResponse() as { details?: { parameter?: string } } | undefined
+  return body?.details?.parameter
+}
+
+describe('parseSearchQuery boundaries', () => {
+  it('accepts a text of exactly the longest length and refuses one character more', () => {
+    // Scenario: the text limit is inclusive; the refusal names the parameter.
+    const lengths = { name: 128, service: 200 } as const
+    for (const key of ['name', 'service'] as const) {
+      const max = lengths[key]
+      expect(() => parseSearchQuery({ ...base, [key]: 'x'.repeat(max) }, options)).not.toThrow()
+      const over = failure(() => parseSearchQuery({ ...base, [key]: 'x'.repeat(max + 1) }, options))
+      expect(over?.code).toBe('telemetry.limit_exceeded')
+      expect(over?.getResponse()).toMatchObject({ details: { parameter: key } })
+    }
+  })
+
+  it('accepts a duration of exactly the window and refuses one millisecond more', () => {
+    // Scenario: the duration bound is inclusive and each refusal names its own parameter.
+    const open = resolveAdminOptions({})
+    for (const key of ['minDurationMs', 'maxDurationMs'] as const) {
+      expect(parseSearchQuery({ ...base, [key]: 6 * HOUR }, open)[key]).toBe(6 * HOUR)
+      const over = failure(() => parseSearchQuery({ ...base, [key]: 6 * HOUR + 1 }, open))
+      expect(over?.code).toBe('telemetry.limit_exceeded')
+      expect(parameterOf(() => parseSearchQuery({ ...base, [key]: 6 * HOUR + 1 }, open))).toBe(key)
+      expect(parameterOf(() => parseSearchQuery({ ...base, [key]: 0 }, open))).toBe(key)
+    }
+  })
+
+  it('accepts equal duration bounds and names minDurationMs when min is above max', () => {
+    // Scenario: min equal to max is a valid exact match; only min above max is contradictory.
+    const open = resolveAdminOptions({})
+    const equal = parseSearchQuery({ ...base, minDurationMs: 7, maxDurationMs: 7 }, open)
+    expect([equal.minDurationMs, equal.maxDurationMs]).toEqual([7, 7])
+    const run = (): unknown =>
+      parseSearchQuery({ ...base, minDurationMs: 8, maxDurationMs: 7 }, open)
+    expect(failure(run)?.code).toBe('telemetry.invalid_query')
+    expect(parameterOf(run)).toBe('minDurationMs')
+  })
+
+  it('names the parameter at fault for every other refusal', () => {
+    // Scenario: the parameter is the only detail a caller gets, so each refusal must carry its own.
+    const named = (input: unknown): unknown =>
+      parameterOf(() => parseSearchQuery(input as never, options))
+    expect(named(null)).toBe('query')
+    expect(named([])).toBe('query')
+    expect(named('x')).toBe('query')
+    expect(named({ from: Number.NaN, to: base.to })).toBe('from')
+    expect(named({ from: '1', to: base.to })).toBe('from')
+    expect(named({ from: base.from, to: Number.NaN })).toBe('to')
+    expect(named({ from: base.from, to: '2' })).toBe('to')
+    expect(named({ from: base.to, to: base.from })).toBe('to')
+    expect(named({ ...base, status: 'ok' })).toBe('status')
+    expect(named({ ...base, limit: 0 })).toBe('limit')
+    expect(named({ ...base, limit: 101 })).toBe('limit')
   })
 })

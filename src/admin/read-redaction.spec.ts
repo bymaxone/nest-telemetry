@@ -48,4 +48,21 @@ describe('read-back redaction', () => {
     // Scenario: only the named attributes are changed.
     expect(redactReadAttribute('http.route', '/a/:id', {})).toBe('/a/:id')
   })
+
+  it('masks only a whole dotted-quad address, in any group width', () => {
+    // Scenario: the address pattern is anchored at both ends and each group is one to three digits.
+    expect(maskClientAddress('10.20.30.456')).toBe('10.20.30.x')
+    expect(maskClientAddress('10.20.30.40')).toBe('10.20.30.x')
+    expect(maskClientAddress('host1.2.3.4')).toBe('host1.2.3.4')
+    expect(maskClientAddress('1.2.3.4.5')).toBe('1.2.3.4.5')
+    expect(maskClientAddress('1.2.3.4x')).toBe('1.2.3.4x')
+  })
+
+  it('cuts a redis statement at the first whitespace after trimming leading whitespace', () => {
+    // Scenario: leading whitespace must not turn the command name into an empty string.
+    const redis = { 'db.system': 'redis' }
+    expect(redactReadAttribute('db.statement', '  GET k', redis)).toBe('GET')
+    expect(redactReadAttribute('db.statement', 'GET\nk v', redis)).toBe('GET')
+    expect(redactReadAttribute('db.statement', 'PING', redis)).toBe('PING')
+  })
 })

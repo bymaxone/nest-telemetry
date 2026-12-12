@@ -7,6 +7,7 @@
  * or an address cannot reach a log through it.
  */
 import { entries, freeze, fromEntries, isArray, isInteger } from '../sdk/primordials'
+import { isIntegerValue } from './number-guards'
 import { NativeTypeError, NativeURL } from './primordials'
 
 /** The platform `fetch` as this surface calls it: a constant URL, headers and an abort signal. */
@@ -120,6 +121,11 @@ const SELECTOR_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 /** Longest selector value. */
 const SELECTOR_VALUE_MAX = 256
 
+/** Whether a char code is below 32 or equal to 127. */
+function isControlCode(code: number): boolean {
+  return code < 32 || code === 127
+}
+
 /**
  * Whether a text holds a control character. A scan by char code, since a control character in a
  * pattern is a lint error and a suppression is not allowed.
@@ -128,11 +134,9 @@ const SELECTOR_VALUE_MAX = 256
  * @returns True for a code below 32 or equal to 127.
  */
 export function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.codePointAt(index) as number
-    if (code < 32 || code === 127) return true
-  }
-  return false
+  let index = 0
+  while (index < text.length && !isControlCode(text.codePointAt(index) as number)) index += 1
+  return index < text.length
 }
 
 /**
@@ -182,7 +186,7 @@ function resolveStoreUrl(value: unknown): string | undefined {
   if (parsed.username !== '' || parsed.password !== '') {
     refuse('storeUrl', 'must not carry credentials')
   }
-  if (parsed.search !== '' || parsed.hash !== '' || value.includes('?') || value.includes('#')) {
+  if (value.includes('?') || value.includes('#')) {
     refuse('storeUrl', 'must not carry a query or a fragment')
   }
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
@@ -245,10 +249,7 @@ export function resolveAdminOptions(
   ) as Record<NumericAdminOption, number>
   const { retentionHours, includeExceptionStacks, isGlobal } = options
   const injected = options.fetch
-  if (
-    retentionHours !== undefined &&
-    (typeof retentionHours !== 'number' || !isInteger(retentionHours) || retentionHours <= 0)
-  ) {
+  if (retentionHours !== undefined && (!isIntegerValue(retentionHours) || retentionHours <= 0)) {
     refuse('retentionHours', 'must be a positive integer')
   }
   if (includeExceptionStacks !== undefined && typeof includeExceptionStacks !== 'boolean') {

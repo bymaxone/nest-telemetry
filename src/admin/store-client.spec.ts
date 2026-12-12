@@ -217,3 +217,76 @@ describe('StoreClient', () => {
     expect((await pending).code).toBe('telemetry.store_unavailable')
   })
 })
+
+/** A body whose reader hands out `chunks` chunks of `size` bytes, then ends; it counts cancels. */
+function streamOf(
+  chunks: number,
+  size: number
+): { response: Response; cancel: jest.Mock; reads: () => number } {
+  let reads = 0
+  const cancel = jest.fn(() => Promise.resolve())
+  const reader = {
+    read: (): Promise<{ done: boolean; value?: Uint8Array }> => {
+      reads += 1
+      return Promise.resolve(
+        reads > chunks ? { done: true } : { done: false, value: new Uint8Array(size).fill(0x20) }
+      )
+    },
+    cancel
+  }
+  const response = {
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    body: { getReader: (): typeof reader => reader }
+  }
+  return { response: response as never, cancel, reads: () => reads }
+}
+
+/** A client whose store answers with the given response and caps the body at `maxResponseBytes`. */
+function capped(response: Response, maxResponseBytes: number): StoreClient {
+  const fetch: AdminFetch = () => Promise.resolve(response)
+  return new StoreClient(resolveAdminOptions({ storeUrl: 'http://t:1', fetch, maxResponseBytes }))
+}
+
+describe('StoreClient byte cap', () => {
+  it('cancels the reader once and stops reading when the cap is crossed', async () => {
+    // Scenario: a body one byte over the cap is cut off at once, with store_unavailable and a cause.
+    const { response, cancel, reads } = streamOf(50, 10)
+    const error = await rejection(capped(response, 99).getText('/x', {}, {}))
+    expect(error.code).toBe('telemetry.store_unavailable')
+    expect(error.cause).toBeInstanceOf(Error)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(reads()).toBe(10)
+  })
+
+  it('accepts a streamed body of exactly the cap without cancelling', async () => {
+    // Scenario: the cap is inclusive for a streamed body, too; the whole body is read.
+    const { response, cancel, reads } = streamOf(10, 10)
+    await expect(capped(response, 100).getText('/x', {}, {})).resolves.toBe(' '.repeat(100))
+    expect(cancel).not.toHaveBeenCalled()
+    expect(reads()).toBe(11)
+  })
+
+  it('refuses a streamed body one byte over the cap', async () => {
+    // Scenario: 101 bytes against a cap of 100 is refused on the chunk that crosses it.
+    const { response, cancel } = streamOf(1, 101)
+    const error = await rejection(capped(response, 100).getText('/x', {}, {}))
+    expect(error.code).toBe('telemetry.store_unavailable')
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a declared length exactly equal to the cap', async () => {
+    // Scenario: content-length equal to the cap is not above it.
+    const text = ' '.repeat(40)
+    const response = new Response(text, { status: 200, headers: { 'content-length': '40' } })
+    await expect(capped(response, 40).getText('/x', {}, {})).resolves.toBe(text)
+  })
+
+  it('returns an empty text for an answer with no body', async () => {
+    // Scenario: no body is an empty text, not a placeholder.
+    await expect(
+      capped(new Response(null, { status: 200 }), 10).getText('/x', {}, {})
+    ).resolves.toBe('')
+  })
+})
