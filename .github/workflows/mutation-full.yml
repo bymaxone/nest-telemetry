@@ -36,8 +36,7 @@ jobs:
       # The inventory step runs after the score, so the ceiling has to leave room for it. Generous on purpose —
       # nothing blocks on this job, so an over-wide ceiling costs only the minutes it uses, while
       # an under-tight one costs the whole run and leaves the week without a measured baseline.
-      # This stack has not been timed here, and restarting the test runner every two mutants
-      # (maxTestRunnerReuse) adds time to each shard.
+      # Restarting the test runner every two mutants (maxTestRunnerReuse) adds time to each shard.
       timeout-minutes: 350
       node-version: '26'
       # A unit test the cold run did not run fails the job. The specs that judge no mutant are
