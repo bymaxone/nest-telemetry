@@ -53,6 +53,7 @@ export const DEFAULT_SEARCH_LIMIT = 20
  * @returns The limit to ask for.
  */
 export function defaultSearchLimit(maxLimit: number): number {
+  // Stryker disable next-line EqualityOperator: at DEFAULT_SEARCH_LIMIT both branches give that number.
   return maxLimit < DEFAULT_SEARCH_LIMIT ? maxLimit : DEFAULT_SEARCH_LIMIT
 }
 

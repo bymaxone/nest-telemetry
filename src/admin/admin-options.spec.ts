@@ -135,6 +135,18 @@ describe('resolveAdminOptions', () => {
     expect(reads).toBe(0)
   })
 
+  it('refuses a function, even one stripped down to look like an empty record', () => {
+    // Scenario: with no prototype and no own property it would read as an unscoped selector.
+    const bare = (): undefined => undefined
+    Reflect.deleteProperty(bare, 'length')
+    Reflect.deleteProperty(bare, 'name')
+    Object.setPrototypeOf(bare, null)
+    expect(Reflect.ownKeys(bare)).toEqual([])
+    expect(() => resolveAdminOptions({ selector: bare as never })).toThrow(
+      'selector must be a record of resource attribute equalities'
+    )
+  })
+
   it('refuses a selector behind a Proxy, which can answer the check and the copy differently', () => {
     // Scenario: a trap lists the key while it is validated and hides it from the copy.
     let listings = 0
