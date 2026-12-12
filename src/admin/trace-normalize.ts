@@ -160,7 +160,7 @@ function plain(value: unknown, depth: number): unknown {
  */
 function flatten(value: unknown): string | undefined {
   const read = plain(value, 0)
-  return typeof read === 'string' || read === undefined ? read : stringify(read)
+  return typeof read === 'string' ? read : stringify(read)
 }
 
 /**
