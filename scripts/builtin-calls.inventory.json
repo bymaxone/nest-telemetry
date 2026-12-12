@@ -61,7 +61,7 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.test": {
-    "count": 2,
+    "count": 1,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.trim": {

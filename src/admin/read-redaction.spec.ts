@@ -64,13 +64,40 @@ describe('read-back redaction', () => {
     expect(maskClientAddress(value)).toBe(masked)
   })
 
-  it.each(['client.example', 'client.example:443', '[client.example]:443', 'a:b', '[]', ''])(
-    'passes %j unchanged, as it holds no address',
-    (value) => {
-      // Scenario: what is not an address is not rewritten.
-      expect(maskClientAddress(value)).toBe(value)
-    }
-  )
+  it.each([
+    ['for=2001:db8::1', 'for=2001:db8::x'],
+    ['ip:2001:db8::1', 'ip:2001:db8::x'],
+    ['2001:db8::1/64', '2001:db8::x/64'],
+    ['/2001:db8:0:0:0:0:0:1', '/2001:db8:0:0:0:0:0:x'],
+    ['(2001:db8::1)', '(2001:db8::x)'],
+    ['2001:db8::1;', '2001:db8::x;'],
+    ['2001:db8::1: refused', '2001:db8::x: refused'],
+    ['for="[2001:db8::1]:443"', 'for="2001:db8::x"'],
+    ["['::ffff:203.0.113.5']", "['::ffff:x']"],
+    ['::ffff:203.0.113.5:443', '::ffff:x'],
+    ['fe80::1%25eth0', 'fe80::x'],
+    ['[203.0.113.5, 198.51.100.7]', '[203.0.113.x, 198.51.100.x]'],
+    ['203.0.113.5;198.51.100.7', '203.0.113.x;198.51.100.x'],
+    ['for=203.0.113.5;proto=https', 'for=203.0.113.x;proto=https'],
+    ['/203.0.113.5:443', '/203.0.113.x'],
+    ['203.0.113.5.', '203.0.113.x.']
+  ])('masks an address inside other text: %j', (value, masked) => {
+    // Scenario: a neighbouring character does not carry an address out.
+    expect(maskClientAddress(value)).toBe(masked)
+  })
+
+  it.each([
+    'client.example',
+    'client.example:443',
+    '[client.example]:443',
+    'a:b',
+    'urn:client:svc',
+    '[]',
+    ''
+  ])('passes %j unchanged, as it holds no address', (value) => {
+    // Scenario: what is not an address is not rewritten.
+    expect(maskClientAddress(value)).toBe(value)
+  })
 
   it('leaves every other attribute alone', () => {
     // Scenario: only the named attributes are changed.
