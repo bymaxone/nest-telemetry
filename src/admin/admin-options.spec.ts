@@ -2,6 +2,8 @@
  * @fileoverview Tests option defaulting and validation of the trace query surface.
  * @layer admin
  */
+import { runInNewContext } from 'node:vm'
+
 import {
   ADMIN_DEFAULTS,
   ADMIN_CEILINGS,
@@ -87,6 +89,35 @@ describe('resolveAdminOptions', () => {
       { '': 'x' }
     ]) {
       expect(() => resolveAdminOptions({ selector: bad as never })).toThrow('selector')
+    }
+  })
+
+  it('refuses a selector the copy would empty, which would leave every read unscoped', () => {
+    // Scenario: a __proto__ key runs the prototype setter, and a Map or an instance has no own keys.
+    class Scope {
+      get tenant(): string {
+        return 'a'
+      }
+    }
+    for (const bad of [
+      JSON.parse('{"__proto__":"a"}'),
+      JSON.parse('{"tenant":"a","__proto__":"b"}'),
+      new Map([['tenant', 'a']]),
+      new Set(['tenant']),
+      new Scope(),
+      Object.create({ tenant: 'a' })
+    ]) {
+      expect(() => resolveAdminOptions({ selector: bad as never })).toThrow('selector')
+    }
+  })
+
+  it('accepts a plain record from another realm or without a prototype', () => {
+    // Scenario: configuration loaded in a vm context or built on a null prototype is still a record.
+    for (const good of [
+      runInNewContext("({ tenant: 'a' })"),
+      Object.assign(Object.create(null), { tenant: 'a' })
+    ]) {
+      expect(resolveAdminOptions({ selector: good }).selector).toEqual({ tenant: 'a' })
     }
   })
 

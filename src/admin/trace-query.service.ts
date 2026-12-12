@@ -98,18 +98,22 @@ export class TraceQueryService {
     if (isObject && keys(query).some((key) => key !== 'from' && key !== 'to')) {
       throw new TraceQueryException('telemetry.invalid_query', { parameter: 'query' })
     }
-    const parsed = parseSearchQuery(
-      isObject ? { from: query.from, to: query.to } : query,
-      this.options
-    )
+    // The store echoes a `service.name` condition back without reading data, so that equality
+    // is applied here to the names it lists.
+    const { 'service.name': selected, ...selector } = this.options.selector
+    const parsed = parseSearchQuery(isObject ? { from: query.from, to: query.to } : query, {
+      ...this.options,
+      selector
+    })
     const params: Record<string, string> = {
       start: toText(parsed.startSeconds),
-      end: toText(parsed.endSeconds),
-      limit: toText(MAX_SERVICE_NAMES)
+      end: toText(parsed.endSeconds)
     }
+    // A limit would let the store cut the selected name off before it is matched.
+    if (selected === undefined) params['limit'] = toText(MAX_SERVICE_NAMES)
     if (parsed.filter !== '{ }') params['q'] = parsed.filter
     const body = await this.client.getJson(SERVICE_VALUES_PATH, params, { signal })
-    return normalizeServices(body, MAX_SERVICE_NAMES)
+    return normalizeServices(body, MAX_SERVICE_NAMES, selected)
   }
 
   /**

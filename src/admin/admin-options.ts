@@ -6,7 +6,7 @@
  * answering with a bound nobody chose. A refusal names the option and never its value, so a secret
  * or an address cannot reach a log through it.
  */
-import { entries, freeze, fromEntries, isArray, isInteger } from '../sdk/primordials'
+import { entries, freeze, fromEntries, getPrototypeOf, isInteger } from '../sdk/primordials'
 import { isIntegerValue } from './number-guards'
 import { NativeTypeError, NativeURL } from './primordials'
 
@@ -210,6 +210,19 @@ function resolveAuthorization(value: unknown): string | undefined {
 }
 
 /**
+ * Whether a value is a plain object of any realm, or one without a prototype. A Map, an array or a
+ * class instance can hold a scope that the copy would not see.
+ *
+ * @param value - The given value.
+ * @returns True for a plain record.
+ */
+function isPlainRecord(value: unknown): value is object {
+  if (typeof value !== 'object' || value === null) return false
+  const prototype: object | null = getPrototypeOf(value)
+  return prototype === null || getPrototypeOf(prototype) === null
+}
+
+/**
  * Validates the selector and returns a frozen copy.
  *
  * @param value - The given selector, or undefined.
@@ -217,12 +230,13 @@ function resolveAuthorization(value: unknown): string | undefined {
  */
 function resolveSelector(value: unknown): Readonly<Record<string, string>> {
   if (value === undefined) return freeze({})
-  if (typeof value !== 'object' || value === null || isArray(value)) {
-    refuse('selector', 'must be a record of resource attribute equalities')
-  }
+  if (!isPlainRecord(value)) refuse('selector', 'must be a record of resource attribute equalities')
   const copy: Record<string, string> = {}
   for (const [key, entry] of entries(value)) {
-    if (!SELECTOR_KEY.test(key)) refuse('selector', 'has a key that is not an attribute name')
+    // Assigning `__proto__` would run the prototype setter and drop the equality.
+    if (key === '__proto__' || !SELECTOR_KEY.test(key)) {
+      refuse('selector', 'has a key that is not an attribute name')
+    }
     if (
       typeof entry !== 'string' ||
       entry === '' ||

@@ -137,6 +137,10 @@ const services = await service.listServices({
 })
 check('the service list names the ingested service', services.includes(SERVICE))
 
+const ghost = await serviceFor({ storeUrl, selector: { 'service.name': 'ghost-service' } })
+const ghosts = await ghost.listServices({ from: Date.now() - 3_600_000, to: Date.now() + 60_000 })
+check('a selected service.name with no data lists nothing', ghosts.length === 0)
+
 const view = await service.getTrace(traceId)
 check('the trace has both spans', view.spans.length === 2)
 const text = JSON.stringify(view)

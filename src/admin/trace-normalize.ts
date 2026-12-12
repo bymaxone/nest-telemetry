@@ -409,13 +409,15 @@ function total(counts: readonly number[]): number {
  *
  * @param input - The parsed body of the tag values read.
  * @param max - The most names to return.
+ * @param only - When given, the only name to keep.
  * @returns Sorted unique names, at most `max`.
  */
-export function normalizeServices(input: unknown, max: number): string[] {
+export function normalizeServices(input: unknown, max: number, only?: string): string[] {
   const names = new NativeSet<string>()
   for (const entry of asList(own(asDict(input), 'tagValues')).map(asDict)) {
     const value = own(entry, 'value')
-    if (own(entry, 'type') === 'string' && typeof value === 'string') names.add(value)
+    if (own(entry, 'type') !== 'string' || typeof value !== 'string') continue
+    if (only === undefined || value === only) names.add(value)
   }
   return [...names].sort().slice(0, max)
 }

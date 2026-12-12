@@ -131,6 +131,33 @@ describe('TraceQueryService.listServices', () => {
     expect(url.searchParams.get('limit')).toBe('200')
   })
 
+  it('checks a selected service.name against listed data, never in the store query', async () => {
+    // Scenario: the store echoes a service.name condition back without reading any data.
+    const tagValues = [
+      { type: 'string', value: 'billing' },
+      { type: 'string', value: 'other' }
+    ]
+    for (const [selector, q] of [
+      [{ tenant: 'a', 'service.name': 'billing' }, '{ resource.tenant="a" }'],
+      [{ 'service.name': 'billing' }, null]
+    ] as const) {
+      const { service: svc, urls } = service(() => json({ tagValues }), { selector })
+      await expect(svc.listServices({ from: 0, to: 1000 })).resolves.toEqual(['billing'])
+      const url = new URL(urls[0] ?? '')
+      expect(url.searchParams.get('q')).toBe(q)
+      expect(url.searchParams.get('limit')).toBeNull()
+    }
+  })
+
+  it('lists nothing when the selected service.name is not among the listed data', async () => {
+    // Scenario: a tenant with no span of the selected service sees no service.
+    const { service: svc } = service(
+      () => json({ tagValues: [{ type: 'string', value: 'other' }] }),
+      { selector: { tenant: 'a', 'service.name': 'billing' } }
+    )
+    await expect(svc.listServices({ from: 0, to: 1000 })).resolves.toEqual([])
+  })
+
   it('validates its range like a search', async () => {
     // Scenario: a service list obeys the same window bound.
     const { service: svc } = service(() => json({}))
