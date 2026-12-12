@@ -8,7 +8,7 @@
  */
 import { isArray, keys, toText } from '../sdk/primordials'
 import { ADMIN_CEILINGS, type ResolvedAdminOptions } from './admin-options'
-import { DEFAULT_SEARCH_LIMIT, parseSearchQuery, type SearchTracesQuery } from './search-query'
+import { defaultSearchLimit, parseSearchQuery, type SearchTracesQuery } from './search-query'
 import { StoreClient } from './store-client'
 import { READY_PATH, SEARCH_PATH, SERVICE_VALUES_PATH, TRACE_PATH } from './store-paths'
 import { normalizeSearch, normalizeServices, normalizeTrace } from './trace-normalize'
@@ -142,7 +142,7 @@ export class TraceQueryService {
       retentionHours: options.retentionHours ?? null,
       maxWindowMs: options.maxWindowMs,
       maxLimit: options.maxLimit,
-      defaultLimit: DEFAULT_SEARCH_LIMIT,
+      defaultLimit: defaultSearchLimit(options.maxLimit),
       maxSpans: options.maxSpans,
       maxAttributes: options.maxAttributes,
       maxAttributeValueChars: options.maxAttributeValueChars,

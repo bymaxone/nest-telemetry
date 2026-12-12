@@ -46,6 +46,16 @@ export interface ParsedSearch {
 /** Limit used when the caller names none. */
 export const DEFAULT_SEARCH_LIMIT = 20
 
+/**
+ * The limit of a search that names none: the default, or `maxLimit` when that is lower.
+ *
+ * @param maxLimit - The configured maximum.
+ * @returns The limit to ask for.
+ */
+export function defaultSearchLimit(maxLimit: number): number {
+  return maxLimit < DEFAULT_SEARCH_LIMIT ? maxLimit : DEFAULT_SEARCH_LIMIT
+}
+
 /** Longest span name. */
 export const MAX_NAME_CHARS = 128
 
@@ -196,7 +206,7 @@ export function parseSearchQuery(
 
   const { minDurationMs, maxDurationMs } = readDurations(input, options)
 
-  const { limit = DEFAULT_SEARCH_LIMIT } = input
+  const { limit = defaultSearchLimit(options.maxLimit) } = input
   if (!isIntegerValue(limit) || limit <= 0) throw invalid('limit')
   if (limit > options.maxLimit) throw exceeded('limit')
 

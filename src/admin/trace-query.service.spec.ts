@@ -284,6 +284,26 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
   })
 })
 
+describe('TraceQueryService with maxLimit below the default limit', () => {
+  it('asks for maxLimit when a search names no limit, and reports it as the default', async () => {
+    // Scenario: a host that lowers maxLimit must not have every unsized search refused.
+    const sent: string[] = []
+    const fetch: AdminFetch = (url) => {
+      sent.push(url)
+      return Promise.resolve(new Response('{}', { status: 200 }))
+    }
+    const svc = new TraceQueryService(
+      resolveAdminOptions({ storeUrl: 'http://t:3200', maxLimit: 10, fetch })
+    )
+    await svc.searchTraces({ from: 0, to: 1000 })
+    expect(new URL(sent[0] ?? '').searchParams.get('limit')).toBe('10')
+    expect(svc.describeConfig().defaultLimit).toBe(10)
+    await expect(svc.searchTraces({ from: 0, to: 1000, limit: 11 })).rejects.toMatchObject({
+      code: 'telemetry.limit_exceeded'
+    })
+  })
+})
+
 /** A service whose store records the signal it was sent and rejects when that signal is aborted. */
 function signalled(): { service: TraceQueryService; signals: AbortSignal[] } {
   const signals: AbortSignal[] = []

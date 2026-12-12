@@ -87,6 +87,15 @@ describe('a service list under a service.name selector', () => {
   })
 })
 
+describe('a maxLimit below the default search limit', () => {
+  it('asks for maxLimit when a search names no limit', async () => {
+    // Scenario: lowering maxLimit must not refuse every search that names none.
+    calls.length = 0
+    await service({ maxLimit: 10 }).searchTraces({ from: 0, to: 1000 })
+    expect(new URL(calls[0] ?? '').searchParams.get('limit')).toBe('10')
+  })
+})
+
 describe('option validation at registration', () => {
   it.each([
     ['storeUrl', { storeUrl: 5 }],
