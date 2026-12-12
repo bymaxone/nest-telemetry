@@ -560,6 +560,43 @@ describe('attribute unions', () => {
     const value = { arrayValue: { values: [{ stringValue: 'a' }, {}, { intValue: '2' }] } }
     expect(attributesOf([{ key: 'mixed', value }])?.['mixed']).toBe('["a",null,"2"]')
   })
+
+  const nested = (depth: number, wrap: (inner: unknown) => unknown): unknown => {
+    let value: unknown = { stringValue: '"' }
+    for (let level = 0; level < depth; level += 1) value = wrap(value)
+    return value
+  }
+  const inArray = (inner: unknown): unknown => ({ arrayValue: { values: [inner] } })
+  const inList = (inner: unknown): unknown => ({
+    kvlistValue: { values: [{ key: 'k', value: inner }] }
+  })
+  const read = (value: unknown): string | undefined =>
+    attributesOf([{ key: 'deep', value }])?.['deep']
+
+  it('writes nested arrays and key-value lists as one JSON text', () => {
+    // Scenario: a container inside a container is escaped once, not once per level.
+    expect(read(inArray(inList(inArray({ stringValue: '"' }))))).toBe('[{"k":["\\""]}]')
+  })
+
+  it.each([
+    [
+      'arrays',
+      inArray,
+      '['.repeat(8) + '"\\""' + ']'.repeat(8),
+      '['.repeat(8) + 'null' + ']'.repeat(8)
+    ],
+    [
+      'key-value lists',
+      inList,
+      '{"k":'.repeat(8) + '"\\""' + '}'.repeat(8),
+      '{"k":'.repeat(7) + '{}' + '}'.repeat(7)
+    ]
+  ])('reads eight levels of %s and nothing below them', (_kind, wrap, whole, cut) => {
+    // Scenario: store data cannot choose how much work or stack a read takes.
+    expect(read(nested(8, wrap))).toBe(whole)
+    expect(read(nested(9, wrap))).toBe(cut)
+    expect(read(nested(20, wrap))).toBe(cut)
+  })
 })
 
 describe('kinds and ordering', () => {

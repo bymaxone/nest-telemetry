@@ -130,6 +130,23 @@ describe('the admin subpath against Tempo 3.0.0 payloads', () => {
     await other.close()
   })
 
+  it('reads an attribute nested far deeper than it writes back', async () => {
+    // Scenario: a producer plants a value nested thousands of levels; the read stays small and whole.
+    const value = `${'{"arrayValue":{"values":['.repeat(5000)}{"stringValue":"x"}${']}}'.repeat(5000)}`
+    const span =
+      '{"spanId":"0123456789abcdef","name":"n","startTimeUnixNano":"1","endTimeUnixNano":"2",' +
+      `"attributes":[{"key":"deep","value":${value}}]}`
+    const answer = `{"trace":{"resourceSpans":[{"scopeSpans":[{"spans":[${span}]}]}]}}`
+    const { server, base } = await store(() => ({ status: 200, body: answer }))
+    current = server
+    const { service, close } = await serviceFor({ storeUrl: base })
+
+    const trace = await service.getTrace(TRACE_ID)
+
+    expect(trace?.spans[0]?.attributes['deep']).toBe(`${'['.repeat(8)}null${']'.repeat(8)}`)
+    await close()
+  })
+
   it('turns every store failure into one code and refuses bad input before any request', async () => {
     // Scenario: a 500, a non-JSON body and a body over the cap are all store_unavailable; a bad query
     // never reaches the store.

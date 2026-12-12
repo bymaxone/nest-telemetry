@@ -28,6 +28,8 @@ type Dict = Readonly<Record<string, unknown>>
 const NANOS = /^\d{1,20}$/
 const HEX = /^[0-9a-fA-F]+$/
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+/** Arrays and key-value lists read inside one attribute value; a deeper one reads as nothing. */
+const MAX_VALUE_DEPTH = 8
 
 /**
  * @param value - Any value.
@@ -102,13 +104,10 @@ function millis(difference: bigint): number {
 }
 
 /**
- * Flattens one OTLP attribute value to a string.
- *
- * @param value - The `{stringValue}`, `{intValue}`... union.
- * @returns The text, or undefined when the union holds nothing readable.
+ * @param dict - The `{stringValue}`, `{intValue}`... union.
+ * @returns The text of a single value, or undefined when the union holds none.
  */
-function flatten(value: unknown): string | undefined {
-  const dict = asDict(value)
+function scalarText(dict: Dict | undefined): string | undefined {
   const text = own(dict, 'stringValue')
   if (typeof text === 'string') return text
   for (const key of ['intValue', 'doubleValue', 'boolValue']) {
@@ -118,25 +117,50 @@ function flatten(value: unknown): string | undefined {
     }
   }
   const bytes = own(dict, 'bytesValue')
-  if (typeof bytes === 'string') return bytes
+  return typeof bytes === 'string' ? bytes : undefined
+}
+
+/**
+ * Reads one OTLP attribute value into plain data, to a fixed depth.
+ *
+ * @param value - The value union.
+ * @param depth - How many containers hold it.
+ * @returns A string, an array or an object, or undefined when there is nothing readable: an empty
+ *   union, or a container below {@link MAX_VALUE_DEPTH}.
+ */
+function plain(value: unknown, depth: number): unknown {
+  const dict = asDict(value)
+  const text = scalarText(dict)
+  if (text !== undefined) return text
+  if (depth === MAX_VALUE_DEPTH) return undefined
   const array = asDict(own(dict, 'arrayValue'))
   if (array !== undefined) {
-    return stringify(asList(own(array, 'values')).map((item) => flatten(item) ?? null))
+    return asList(own(array, 'values')).map((item) => plain(item, depth + 1) ?? null)
   }
   const list = asDict(own(dict, 'kvlistValue'))
   if (list !== undefined) {
-    return stringify(
-      fromEntries(
-        asList(own(list, 'values')).flatMap((item) => {
-          const pair = asDict(item)
-          const key = own(pair, 'key')
-          const flat = flatten(own(pair, 'value'))
-          return typeof key === 'string' && flat !== undefined ? [[key, flat]] : []
-        })
-      )
+    return fromEntries(
+      asList(own(list, 'values')).flatMap((item) => {
+        const pair = asDict(item)
+        const key = own(pair, 'key')
+        const read = plain(own(pair, 'value'), depth + 1)
+        return typeof key === 'string' && read !== undefined ? [[key, read]] : []
+      })
     )
   }
   return undefined
+}
+
+/**
+ * Flattens one OTLP attribute value to a string. A container is written as JSON once, whole:
+ * writing each level on its own would escape the one below again and double it every time.
+ *
+ * @param value - The value union.
+ * @returns The text, or undefined when the union holds nothing readable.
+ */
+function flatten(value: unknown): string | undefined {
+  const read = plain(value, 0)
+  return typeof read === 'string' || read === undefined ? read : stringify(read)
 }
 
 /**
