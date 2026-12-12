@@ -17,8 +17,7 @@ heading here.
   `isStoreReachable` and `describeConfig`. Every read is a bounded `GET` to a fixed path; a query or option
   above its ceiling is refused, never clamped; a configured selector, when set, scopes every read (and a search under one refuses the duration filters); failures are a
   `TraceQueryException` with a stable `telemetry.*` code. The subpath imports no OpenTelemetry package.
-- `pnpm check:admin-readonly`: a syntax-tree gate that fails when code under `src/admin` could send a method, a body,
-  another header or another path.
+- `pnpm check:admin-readonly`: a syntax-tree gate.
 
 ## [1.1.0] - 2026-12-11
 

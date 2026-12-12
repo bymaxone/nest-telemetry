@@ -92,7 +92,7 @@ One package, separate entry points. Import only what your app needs:
 | **SDK**           | `@bymax-one/nest-telemetry`               | `startTelemetry`, `shutdownTelemetry`, `ignorePaths`, `DEFAULT_REDACTED_QUERY_PARAMS`, types                                                                                                  |                    OpenTelemetry peers                     |
 | **Register**      | `@bymax-one/nest-telemetry/register`      | The preload for `node --import`; importing it runs it, and it exports nothing                                                                                                                 |                    OpenTelemetry peers                     |
 | **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                         NestJS 12                          |
-| **Admin**         | `@bymax-one/nest-telemetry/admin`         | `BymaxTelemetryAdminModule`, `TraceQueryService`, `TraceQueryException`, `ADMIN_DEFAULTS`, `ADMIN_CEILINGS`, `ADMIN_OPTIONS`, `TELEMETRY_ADMIN_ERROR_CODES`, types                            |                         NestJS 12                          |
+| **Admin**         | `@bymax-one/nest-telemetry/admin`         | `BymaxTelemetryAdminModule`, `TraceQueryService`, `TraceQueryException`, `ADMIN_DEFAULTS`, `ADMIN_CEILINGS`, `ADMIN_OPTIONS`, `TELEMETRY_ADMIN_ERROR_CODES`, `MAX_SERVICE_NAMES`, types       |                         NestJS 12                          |
 | **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 12, `@bymax-one/nest-core`, `@prometheus-io/client` |
 
 The SDK entry and `./register` import no `@nestjs/*` package; only `./nest`, `./admin` and `./observability` do. `./admin` needs no OpenTelemetry package: it reads traces from the store over HTTP. `./observability` is optional: it needs `@bymax-one/nest-core` and `@prometheus-io/client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` every entry except `./register`, which throws `ERR_REQUIRE_ASYNC_MODULE`.
@@ -313,7 +313,7 @@ The count is the number of failed exports since the process started. It lives on
 
 ### Trace query
 
-`@bymax-one/nest-telemetry/admin` reads traces back from Grafana Tempo so an application can offer an operator a trace view without handing out the store. It sends `GET` requests only, to fixed paths (`/api/search`, `/api/v2/search/tag/resource.service.name/values`, `/api/v2/traces/<id>` and `/ready`), and it imports no OpenTelemetry package. `./admin` writes nothing to the store, and `pnpm check:admin-readonly` fails the build if a request could carry a method, a body or another path.
+`@bymax-one/nest-telemetry/admin` reads traces back from Grafana Tempo so an application can offer an operator a trace view without handing out the store. It sends `GET` requests only, to fixed paths (`/api/search`, `/api/v2/search/tag/resource.service.name/values`, `/api/v2/traces/<id>` and `/ready`), and it imports no OpenTelemetry package. `./admin` writes nothing to the store.
 
 ```ts
 import { Module } from '@nestjs/common'
