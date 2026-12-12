@@ -285,6 +285,15 @@ describe('TraceQueryService.isStoreReachable and describeConfig', () => {
 })
 
 describe('TraceQueryService with maxLimit below the default limit', () => {
+  it.each([
+    [5, 5],
+    [50, 20]
+  ])('reports %i as maxLimit with %i as the default limit', (maxLimit, defaultLimit) => {
+    // Scenario: the default is the smaller of the two, on either side of it.
+    const svc = new TraceQueryService(resolveAdminOptions({ maxLimit }))
+    expect(svc.describeConfig()).toMatchObject({ maxLimit, defaultLimit })
+  })
+
   it('asks for maxLimit when a search names no limit, and reports it as the default', async () => {
     // Scenario: a host that lowers maxLimit must not have every unsized search refused.
     const sent: string[] = []

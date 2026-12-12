@@ -31,6 +31,9 @@ export const floor = Math.floor
 /** `Math.ceil`. */
 export const ceil = Math.ceil
 
+/** `Math.min`. */
+export const min = Math.min
+
 /** `Number.isSafeInteger`. */
 export const isSafeInteger = Number.isSafeInteger
 
