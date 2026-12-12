@@ -28,7 +28,7 @@ const STATEMENT_KEYS = new NativeSet(['db.statement', 'db.query.text'])
 /** Characters an address or a name is written with, and the zone of an IPv6 address. */
 const TOKEN = /[\w.:]+(?:%[\w.-]+)?/g
 const ZONE = /%.*$/
-/** A dotted quad that no letter or dot joins to a name or a version, with its port. */
+/** A dotted quad, with its port, that has no letter, `_` or dot before it and no letter or `_` after. */
 const IPV4 = /(?<![\w.])(\d{1,3}(?:\.\d{1,3}){2})\.\d{1,3}(?::\d+)?(?!\w|\.\d)/g
 /** Two hex groups in a row, each closed by a colon: what an IPv6 address has and a host does not. */
 const IPV6 = /(?:^|:)[0-9a-f]*:[0-9a-f]*:/i
@@ -51,8 +51,8 @@ function maskToken(token: string): string {
 }
 
 /**
- * Replaces the last group of each IP address written in a value with `x`, whatever text surrounds
- * it, and drops the brackets and port around one.
+ * Replaces the last group of each IP address written in a value with `x` and drops the brackets and
+ * port around one.
  *
  * @param value - The attribute value.
  * @returns The value with its addresses masked.

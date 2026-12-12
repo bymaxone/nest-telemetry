@@ -99,6 +99,21 @@ describe('read-back redaction', () => {
     expect(maskClientAddress(value)).toBe(value)
   })
 
+  it.each(['1', 'a', '1:', '1.', '1.1.1.1', '1:1:1:', '1 ', '1::2 ', '[1:', '[x', 'a%', '1:%'])(
+    'masks a 64 KiB run of %j in linear time',
+    (unit) => {
+      // Scenario: an attribute comes from any producer; a pattern that backtracks would take
+      // seconds here. The best of three leaves out the pauses of a loaded machine.
+      const value = unit.repeat(Math.ceil(65_536 / unit.length))
+      const times = [0, 1, 2].map(() => {
+        const start = performance.now()
+        maskClientAddress(value)
+        return performance.now() - start
+      })
+      expect(Math.min(...times)).toBeLessThan(50)
+    }
+  )
+
   it('leaves every other attribute alone', () => {
     // Scenario: only the named attributes are changed.
     expect(redactReadAttribute('http.route', '/a/:id', {})).toBe('/a/:id')
