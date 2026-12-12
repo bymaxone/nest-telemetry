@@ -46,13 +46,12 @@ after `--` or on a second line is silently dropped.
 
 ## 6. Packaging invariants
 
-`exports` declares `types` **per condition** — `import` -> `.d.ts`, `require` -> `.d.cts`. A single
-shared `types` key makes CommonJS consumers resolve ESM declarations, because `"type": "module"`
-marks plain `.d.ts` as ESM.
+The build is ES modules only. Each subpath in `exports` declares `types` and `default`. Keep
+`default` and never narrow it to `import`: with an `import`-only condition, `require()` fails with
+`ERR_PACKAGE_PATH_NOT_EXPORTED` instead of loading the module. `./register` awaits at its top level,
+so requiring it throws `ERR_REQUIRE_ASYNC_MODULE`.
 
-Subpaths also need a `typesVersions` entry: the `moduleResolution: node` algorithm predates
-`exports` and ignores it. `pnpm check:exports` runs the strict `attw` profile, which covers that
-mode — never weaken it with `--profile` to silence a row.
+`pnpm check:exports` runs `attw` with the `esm-only` profile.
 
 Each subpath is a separate bundle, so a module reached from two of them by a relative path is
 copied into each, and a copied class is a different injection token.

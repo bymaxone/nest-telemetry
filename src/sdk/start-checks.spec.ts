@@ -1,6 +1,6 @@
 /**
  * @fileoverview Tests the checks `startTelemetry` runs on the environment before it builds the SDK: the
- * winston transport check and the sampler ratio check, each with the SDK packages replaced by doubles.
+ * winston transport, sampler ratio and exception text checks, each with the SDK packages replaced by doubles.
  * @layer sdk
  */
 import { clearHandle, clearPendingStart } from './handle'
@@ -143,6 +143,23 @@ describe('the sampler ratio check', () => {
       { env: { OTEL_TRACES_SAMPLER: 'traceidratio', OTEL_TRACES_SAMPLER_ARG: '1.5' } }
     )
     expect(samplerWarnings(silent)).toHaveLength(0)
+  })
+})
+
+describe('the exception text variable check', () => {
+  it('warns once at start about a value it does not recognise', async () => {
+    // Scenario: a misspelt value leaves exception messages exported as they are, so the start says so.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    await startTelemetry({
+      serviceName: 'api',
+      env: { BYMAX_TELEMETRY_REDACT_EXCEPTION_TEXT: 'yes-please' }
+    })
+    expect(
+      emitWarning.mock.calls.filter(
+        ([, options]) =>
+          (options as { code?: string }).code === 'BYMAX_TELEMETRY_REDACT_EXCEPTION_TEXT_UNKNOWN'
+      )
+    ).toHaveLength(1)
   })
 })
 

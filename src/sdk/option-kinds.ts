@@ -469,7 +469,7 @@ function settleOverrideEntry(entry: object): Record<string, unknown> {
     const key = pair[0]
     const setting = pair[1]
     refuseProtoKey(key)
-    let settled: unknown = setting
+    let settled: unknown
     if (key === 'enabled' || key === 'disableLogSending') {
       settled = requireBoolean(`${OVERRIDE_PATH}.${key}`, setting)
     } else if (key === 'redactedQueryParams') {

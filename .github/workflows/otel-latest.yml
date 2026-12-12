@@ -34,6 +34,8 @@ jobs:
           persist-credentials: false
 
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
 
       - name: Install the newest release of every OpenTelemetry package
         # Rewrites package.json and the lockfile on this runner only; nothing is committed. The set
