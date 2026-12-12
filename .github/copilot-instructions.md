@@ -1,6 +1,6 @@
 # nest-telemetry — Repository Instructions
 
-`@bymax-one/nest-telemetry` is a public npm library that wires OpenTelemetry tracing into NestJS 11 and plain Node: it starts the SDK before the application loads, redacts secrets from spans by default, and flushes on shutdown. Runtime: Node 24+. Package manager: pnpm.
+`@bymax-one/nest-telemetry` is a public npm library that wires OpenTelemetry tracing into NestJS 12 and plain Node: it starts the SDK before the application loads, redacts secrets from spans by default, and flushes on shutdown. Runtime: Node 26+. The package is ES modules only. Package manager: pnpm.
 
 ## Commands
 
@@ -12,9 +12,9 @@ pnpm test             # Jest unit tests
 pnpm test:e2e         # Jest e2e tests, with coverage held at 100
 pnpm test:cov:all     # unit and e2e together — 100% gate (pre-publish enforced)
 pnpm mutation         # Stryker mutation tests — break: 100
-pnpm build            # clean + tsup → dist/ (ESM + CJS + .d.ts for every subpath)
+pnpm build            # clean + tsup → dist/ (ESM + .d.ts for every subpath)
 pnpm size             # brotli bundle-size budget per subpath
-pnpm check:runtime    # loads the packed tarball in ESM and CJS under dependency denials
+pnpm check:runtime    # loads the packed tarball with import and require under dependency denials
 ```
 
 ## Source layout
