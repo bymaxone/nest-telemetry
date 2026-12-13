@@ -22,8 +22,8 @@ heading here.
 - At export, a Redis statement in the attributes of an event or a link keeps only its command name.
   `unsafe.disableRedisArgumentRedaction` keeps it as recorded.
 - Redaction writes a redacted copy instead of writing into what the span holds, so frozen events and
-  links, which were exported as recorded, are redacted. What cannot be copied is dropped, and a span
-  that takes no copy is marked as not sampled.
+  links are redacted. What cannot be copied is dropped, and a span that takes no copy is marked as
+  not sampled.
 
 A URL cut before its `@`, for example by a small `attributeValueLengthLimit`, is not recognised as
 holding user info: nothing tells it from a host and a port.
