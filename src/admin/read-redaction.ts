@@ -65,9 +65,6 @@ export function maskClientAddress(value: string): string {
   return value.replace(TOKEN, maskToken).replace(BRACKETED, '$1')
 }
 
-/** The name of Redis, which producers write in more than one case. */
-const REDIS_SYSTEM = /^redis$/i
-
 /**
  * Tells whether a set of attributes declares Redis as its database system.
  *
@@ -75,7 +72,9 @@ const REDIS_SYSTEM = /^redis$/i
  * @returns True when `db.system` or `db.system.name` is Redis, in any case.
  */
 export function declaresRedis(all: Readonly<Record<string, string>>): boolean {
-  return REDIS_SYSTEM.test(all['db.system'] ?? '') || REDIS_SYSTEM.test(all['db.system.name'] ?? '')
+  return (
+    all['db.system']?.toLowerCase() === 'redis' || all['db.system.name']?.toLowerCase() === 'redis'
+  )
 }
 
 /**

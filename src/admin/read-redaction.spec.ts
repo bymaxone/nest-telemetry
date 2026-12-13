@@ -170,6 +170,11 @@ describe('the Redis system, whatever its case', () => {
     expect(redactReadAttribute('db.statement', 'SET k v', { 'db.system': system })).toBe('SET k v')
   })
 
+  it('leaves a statement when no database system is declared', () => {
+    // Scenario: neither system attribute is there, so the statement is not taken for Redis.
+    expect(redactReadAttribute('db.statement', 'SET k v', {})).toBe('SET k v')
+  })
+
   it('reduces a statement when what surrounds it says Redis', () => {
     // Scenario: an event carries a statement and its span says which system it is.
     expect(redactReadAttribute('db.statement', 'SET k secret', {}, true, true)).toBe('SET')
