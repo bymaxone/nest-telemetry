@@ -1,0 +1,97 @@
+{
+  "trace": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "tenant",
+              "value": {
+                "stringValue": "t1"
+              }
+            },
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "svc-a"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "x"
+            },
+            "spans": [
+              {
+                "traceId": "ASNFZ4mrze8BI0VniavN7w==",
+                "spanId": "qqqqqqqqqqE=",
+                "name": "root",
+                "kind": "SPAN_KIND_SERVER",
+                "startTimeUnixNano": "1797028836408497024",
+                "endTimeUnixNano": "1797028836413497024",
+                "attributes": [
+                  {
+                    "key": "http.method",
+                    "value": {
+                      "stringValue": "GET"
+                    }
+                  }
+                ],
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "tenant",
+              "value": {
+                "stringValue": "t2"
+              }
+            },
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "svc-b"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "x"
+            },
+            "spans": [
+              {
+                "traceId": "ASNFZ4mrze8BI0VniavN7w==",
+                "spanId": "u7u7u7u7u7I=",
+                "name": "child",
+                "kind": "SPAN_KIND_SERVER",
+                "startTimeUnixNano": "1797028836418497024",
+                "endTimeUnixNano": "1797028836423497024",
+                "attributes": [
+                  {
+                    "key": "http.method",
+                    "value": {
+                      "stringValue": "GET"
+                    }
+                  }
+                ],
+                "status": {}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "metrics": {
+    "inspectedBytes": "27430"
+  }
+}

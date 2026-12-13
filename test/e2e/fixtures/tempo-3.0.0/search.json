@@ -1,0 +1,62 @@
+{
+  "traces": [
+    {
+      "traceID": "123456789abcdef0123456789abcdef",
+      "rootServiceName": "svc-b",
+      "rootTraceName": "child",
+      "startTimeUnixNano": "1797028836408497024",
+      "durationMs": 15,
+      "spanSet": {
+        "spans": [
+          {
+            "spanID": "aaaaaaaaaaaaaaa1",
+            "startTimeUnixNano": "1797028836408497024",
+            "durationNanos": "5000000",
+            "attributes": [
+              {
+                "key": "tenant",
+                "value": {
+                  "stringValue": "t1"
+                }
+              }
+            ]
+          }
+        ],
+        "matched": 1
+      },
+      "spanSets": [
+        {
+          "spans": [
+            {
+              "spanID": "aaaaaaaaaaaaaaa1",
+              "startTimeUnixNano": "1797028836408497024",
+              "durationNanos": "5000000",
+              "attributes": [
+                {
+                  "key": "tenant",
+                  "value": {
+                    "stringValue": "t1"
+                  }
+                }
+              ]
+            }
+          ],
+          "matched": 1
+        }
+      ],
+      "serviceStats": {
+        "svc-a": {
+          "spanCount": 1
+        },
+        "svc-b": {
+          "spanCount": 1
+        }
+      }
+    }
+  ],
+  "metrics": {
+    "inspectedBytes": "20239",
+    "completedJobs": 3,
+    "totalJobs": 3
+  }
+}

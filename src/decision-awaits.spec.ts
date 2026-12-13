@@ -39,6 +39,139 @@ const EXEMPT_CONSTRUCTIONS: Exemption[] = []
 /** The waits that are allowed, each with the reason it is not a decision. */
 const EXEMPT: readonly Exemption[] = [
   {
+    file: 'admin/store-client.ts',
+    text: 'async getJson',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'async getText',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'async readCapped',
+    reason:
+      'Declares the bounded body read of an admin GET; it counts bytes and decides nothing about an export or a redaction.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await readCapped(response, maxResponseBytes)',
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await response.body?.cancel()',
+    reason:
+      'Releases the unread body of an answer declared above the byte cap, just before the read is refused; no verdict depends on it.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await reader.cancel()',
+    reason:
+      'Releases the stream once the byte cap is crossed, just before the read is refused; no verdict depends on it.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await reader.read()',
+    reason:
+      'Reads the next chunk of the response under the byte cap; the count it feeds only refuses an oversized body.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await response.body?.cancel()',
+    reason:
+      'Releases an unread response body of a 404 the caller allows or a refused status; no verdict depends on it.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await response.body?.cancel()',
+    reason:
+      'Releases an unread response body of a 404 the caller allows or a refused status; no verdict depends on it.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: "await send(url, { headers, signal, redirect: 'error' })",
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/store-client.ts',
+    text: 'await this.getText(path, query, extra)',
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async getTrace',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async describeConfig',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async probe',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'await this.probe(signal)',
+    reason:
+      'Awaits the readiness probe of the admin store; it fills one boolean of a report and decides nothing about an export.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async listServices',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'async searchTraces',
+    reason:
+      'Declares an admin read that awaits the bounded GET; it decides nothing about what the SDK exports or redacts.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: `await this.client.getJson(
+      \`\${TRACE_PATH}\${id}\`,
+      {},
+      {
+        notFoundIsUndefined: true,
+        signal
+      }
+    )`,
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'await this.client.getJson(SEARCH_PATH, params, { signal })',
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'await this.client.getJson(SERVICE_VALUES_PATH, params, { signal })',
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
+    file: 'admin/trace-query.service.ts',
+    text: 'await this.client.getText(READY_PATH, {}, { signal })',
+    reason:
+      'Awaits the bounded GET of an admin read; the answer is normalised and redacted after it, and no export or redaction verdict hangs on the wait.'
+  },
+  {
     file: 'nest/telemetry-shutdown.hook.ts',
     text: 'await shutdownTelemetry()',
     reason:

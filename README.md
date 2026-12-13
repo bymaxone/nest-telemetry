@@ -16,6 +16,7 @@
   <a href="https://github.com/bymaxone/nest-telemetry/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen?style=flat-square&colorA=000000" alt="coverage" /></a>
   <a href="https://github.com/bymaxone/nest-telemetry/blob/main/docs/mutation_testing_results.md"><img src="https://img.shields.io/badge/mutation-100%25-brightgreen?style=flat-square&colorA=000000" alt="mutation score" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/bymaxone/nest-telemetry"><img src="https://api.scorecard.dev/projects/github.com/bymaxone/nest-telemetry/badge?style=flat-square" alt="OpenSSF Scorecard" /></a>
+  <a href="https://www.bestpractices.dev/projects/17671"><img src="https://www.bestpractices.dev/projects/17671/badge" alt="OpenSSF Best Practices" /></a>
   <a href="https://github.com/bymaxone/nest-telemetry/blob/main/LICENSE"><img src="https://img.shields.io/github/license/bymaxone/nest-telemetry?style=flat-square&colorA=000000&colorB=000000" alt="license" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-26%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
@@ -76,6 +77,10 @@ Install it with the OpenTelemetry peers you use: the command is in [Quick Start]
 - ✅ **Command line kept out of the resource** — `process.command_args`, `process.command_line` and `process.command` are dropped
 - ✅ **Explicit, loud opt-outs** — Each off switch is a literal `unsafe.*: true` and emits a `SecurityWarning`
 
+### 🔎 Trace query
+
+- ✅ **Read-only trace query over Tempo** — `./admin` searches traces, reads one trace and lists services through bounded `GET` requests, with a configured selector, when set, that scopes every read
+
 ---
 
 ## 📦 Subpath Exports
@@ -87,9 +92,10 @@ One package, separate entry points. Import only what your app needs:
 | **SDK**           | `@bymax-one/nest-telemetry`               | `startTelemetry`, `shutdownTelemetry`, `ignorePaths`, `DEFAULT_REDACTED_QUERY_PARAMS`, types                                                                                                  |                    OpenTelemetry peers                     |
 | **Register**      | `@bymax-one/nest-telemetry/register`      | The preload for `node --import`; importing it runs it, and it exports nothing                                                                                                                 |                    OpenTelemetry peers                     |
 | **Nest**          | `@bymax-one/nest-telemetry/nest`          | `TelemetryModule`, `TelemetryShutdownHook`, `TELEMETRY_LOGGER`, `TELEMETRY_FLUSH_FAILED_KEY`, `TELEMETRY_SHUTDOWN_TIMEOUT_KEY`, `TELEMETRY_EXPORT_FAILED_KEY`, `ITelemetryErrorLogger` (type) |                         NestJS 12                          |
+| **Admin**         | `@bymax-one/nest-telemetry/admin`         | `BymaxTelemetryAdminModule`, `TraceQueryService`, `TraceQueryException`, `ADMIN_DEFAULTS`, `ADMIN_CEILINGS`, `ADMIN_OPTIONS`, `TELEMETRY_ADMIN_ERROR_CODES`, `MAX_SERVICE_NAMES`, types       |                         NestJS 12                          |
 | **Observability** | `@bymax-one/nest-telemetry/observability` | `TelemetryMetrics`, `SPAN_EXPORT_FAILURES_METRIC`                                                                                                                                             | NestJS 12, `@bymax-one/nest-core`, `@prometheus-io/client` |
 
-The SDK entry and `./register` import no `@nestjs/*` package; only `./nest` and `./observability` do. `./observability` is optional: it needs `@bymax-one/nest-core` and `@prometheus-io/client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` the SDK, Nest and observability entries; requiring `./register` throws `ERR_REQUIRE_ASYNC_MODULE`.
+The SDK entry and `./register` import no `@nestjs/*` package; only `./nest`, `./admin` and `./observability` do. `./admin` needs no OpenTelemetry package: it reads traces from the store over HTTP. `./observability` is optional: it needs `@bymax-one/nest-core` and `@prometheus-io/client`, which are optional peers, and the other entries never load them. Every entry is an ES module. CommonJS code can `require` every entry except `./register`, which throws `ERR_REQUIRE_ASYNC_MODULE`.
 
 ---
 
@@ -304,6 +310,61 @@ export class ObservabilityModule {}
 | `bymax_telemetry_span_export_failures_total` | counter | none   | Span export batches the collector did not accept, so the batch was dropped. Every failure is counted, while `BYMAX_TELEMETRY_EXPORT_FAILED` warns at most once a minute. |
 
 The count is the number of failed exports since the process started. It lives on `globalThis`, as the handle does, so it is the same when the SDK starts from the preload and the application loads the library again. The series exists with a value of 0 before the first failure, so an alert on `increase(bymax_telemetry_span_export_failures_total[5m]) > 0` needs no special case. Register the contributor at most once per registry: a second registration of the name fails the boot, and says which name.
+
+### Trace query
+
+`@bymax-one/nest-telemetry/admin` reads traces back from Grafana Tempo so an application can offer an operator a trace view without handing out the store. It sends `GET` requests only, to fixed paths, and it imports no OpenTelemetry package. `./admin` writes nothing to the store.
+
+```ts
+import { Module } from '@nestjs/common'
+import { BymaxTelemetryAdminModule } from '@bymax-one/nest-telemetry/admin'
+
+@Module({
+  imports: [
+    BymaxTelemetryAdminModule.forRoot({
+      storeUrl: 'http://tempo:3200',
+      selector: { 'service.namespace': 'shop' }
+    })
+  ]
+})
+export class TraceQueryModule {}
+```
+
+Inject `TraceQueryService` and call `searchTraces`, `getTrace`, `listServices` and `describeConfig`. `describeConfig()` answers the configured bounds, `isStoreConfigured` and `isStoreReachable` (a store is configured and its `/ready` answers), and never throws for the store. A search's `name` matches any part of the root span's name, as literal text, whichever span `service` and `status` match; with a selector the root span must be in scope. A trace carries `startedAt`, an ISO 8601 instant. The module is not global unless `isGlobal: true`. `forRootAsync({ imports, inject, useFactory, isGlobal })` resolves the same options from a factory. Options are validated when the module is built, and a message names the option and never its value.
+
+| Option                                    | Default / ceiling         | What it does                                                                                                                                                                                                                            |
+| ----------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storeUrl`                                | none                      | Absolute `http` or `https` address, with no credentials, query or fragment. Without it a query is refused with `telemetry.not_configured`.                                                                                              |
+| `authorization`                           | none                      | The `Authorization` header value, sent to the store and never logged or returned.                                                                                                                                                       |
+| `selector`                                | none                      | A plain object (prototype `Object.prototype` or `null`, enumerable string data properties only, not a `Proxy`) of resource-attribute equalities that scope every read; the library builds the query, and a caller never writes TraceQL. |
+| `retentionHours`                          | none                      | Reported by `describeConfig` so a UI can show how far back the store keeps traces.                                                                                                                                                      |
+| `maxWindowMs`                             | 6 hours / 7 days          | The widest search window. Duration filters may not exceed it either.                                                                                                                                                                    |
+| `maxLimit`                                | 100 / 200                 | The most traces a search may ask for; one that names no limit asks for 20, or `maxLimit` when lower.                                                                                                                                    |
+| `maxSpans`                                | 2000 / 10000              | The most spans a trace read returns.                                                                                                                                                                                                    |
+| `maxAttributes`, `maxAttributeValueChars` | 64 and 256 / 256 and 4096 | Attributes kept per span or event, and the longest value kept.                                                                                                                                                                          |
+| `maxEvents`                               | 32 / 128                  | Events kept per span.                                                                                                                                                                                                                   |
+| `timeoutMs`                               | 10 seconds / 60 seconds   | Each request is aborted at this time, or earlier by the signal the caller passes.                                                                                                                                                       |
+| `maxResponseBytes`                        | 4 MiB / 32 MiB            | The most bytes read from one answer, counted as the body streams.                                                                                                                                                                       |
+| `includeExceptionStacks`                  | `false`                   | Keeps `exception` events, which carry the message and the stack. Off by default, those events are dropped, because a stack names files and internals.                                                                                   |
+| `fetch`                                   | the global `fetch`        | An injected `fetch`, for a proxy or a test. It is called with the URL and `{ headers, signal, redirect: 'error' }`, and must not follow a redirect.                                                                                     |
+
+A value above its ceiling, or a query above a bound, is **refused, never clamped**: the caller learns which option or parameter is over its limit instead of silently getting less. Reads apply the export-time URL and Redis redaction again on the way out: `url.query` is replaced, query strings are cut from URL attributes and Redis statements keep only the command name, or read as `[redacted]` when the first word does not look like one. A URL target, client address or Redis statement the store did not hold as a string reads as `[redacted]`. Client addresses are also masked on read: the last group of each address written in the value becomes `x`, and the brackets and port around one are dropped. An IPv4 address with a letter or `_` against it, a dot before it, or a dot and a digit after it, is not read as one. An IPv6 address joined to a name the same way, or followed by a colon and a word, can stay whole, and one followed by a port with no brackets reads as a longer address. An encoded form is not read either. An array or key-value list attribute is returned as JSON text, read eight containers deep; a deeper one is `null` inside an array and left out of a list.
+
+Failures are a `TraceQueryException`, an `HttpException` whose body is `{ code, message, details? }` and whose `cause`, when there is an original error, holds it.
+
+| Code                          | Status | When                                                                                                                                                        |
+| ----------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `telemetry.invalid_query`     | 400    | A parameter is malformed. Checked before any request.                                                                                                       |
+| `telemetry.limit_exceeded`    | 400    | A parameter is above a configured bound. Checked before any request.                                                                                        |
+| `telemetry.trace_not_found`   | 404    | The trace is missing, still being ingested, partial, or has no span inside the selector.                                                                    |
+| `telemetry.store_unavailable` | 503    | Any store failure: refused connection, timeout, a status outside 2xx (except a 404 on a trace read), a body that is not JSON, or a body above the byte cap. |
+| `telemetry.not_configured`    | 503    | No `storeUrl` was given.                                                                                                                                    |
+
+**What a selector does.** `searchTraces` and `listServices` send the selector to the store inside every span filter, so the store narrows the answer. A `service.name` equality is left out of the `listServices` query, because Tempo echoes it back without reading data, and is matched against the listed names instead. `getTrace` reads the whole trace and evaluates the selector locally on each span's resource attributes before anything else is dropped: only matching spans are returned, and a trace with no matching span is `telemetry.trace_not_found`, the same answer as a trace that does not exist, so a caller cannot probe for traces outside its scope. A trace whose answer is above `maxResponseBytes` is `telemetry.store_unavailable`, in scope or not. With a selector, the trace root fields of a search hit (`rootService`, `rootName`) are `null`, because the store names the root of the whole trace, which can lie outside the scope; `startedAt` and `durationMs` are `null` too, because the store computes both over every span of the trace, which can reach beyond the scope. For the same reason a search with a selector refuses `minDurationMs` and `maxDurationMs` with `telemetry.invalid_query`: the store applies them to the whole trace, so a caller could otherwise read back the duration of spans outside its scope.
+
+**Large traces.** A trace over `maxSpans` returns the first `maxSpans` spans in start order, with `isPartial: true` and `totalSpans` set to the count in scope.
+
+**Measured against Tempo 3.0.0** (`grafana/tempo@sha256:1ce31d6d7ffab62189685e8c47881d4a561c5d38bd0dbd66e40ca83cef07923d`): trace and span ids come back in base64 from `/api/v2/traces`, a search hit drops the leading zeros of its trace id, a trace that does not exist answers `200` with an empty `trace` object rather than `404` (the library maps an answer with no spans to `telemetry.trace_not_found`), and a `q` filter on the service-name values call narrows the list. A filter such as `{ resource.a="1" && name="x" }` selects spans that match both conditions in one span, which is why every span filter carries the selector. `nestedSetParent<0` selects a root span.
 
 ### Log events
 
@@ -570,6 +631,9 @@ By design, the following are out of scope. The attribute names below are the one
 - ❌ **Redact request and response bodies, or HTTP headers** — they are not captured by default, and they are not redacted if you enable capturing them
 - ❌ **Redact attributes your own code sets**
 - ❌ **Redact log records forwarded through `OTEL_LOGS_EXPORTER`** — the library redacts spans, and a log record is exported as the logger produced it, so redact in the logger. Measured as of 2026-11-13, in a run that is not part of this repository, with `@bymax-one/nest-logger` 1.4.16, which redacts before it hands the record over: a password and a nested token never reached the collector, and the `[REDACTED]` marker did. A plain pino logger with no redaction exported its password
+- ❌ **Write to the trace store, or run a store** — `./admin` sends `GET` requests to fixed paths and nothing else; point `storeUrl` at a Tempo you run
+- ❌ **Authenticate callers of a trace view** — `./admin` returns data and throws; whoever mounts a route on it owns the guard
+- ❌ **Run caller-written TraceQL** — a search takes structured filters, and a selector is a record of attribute values
 - ❌ **Choose a sampler** — configure `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`
 - ❌ **Run a collector or a backend** — point `OTEL_EXPORTER_OTLP_ENDPOINT` at one
 - ❌ **Decide your span names** — those come from the instrumentations and from your code

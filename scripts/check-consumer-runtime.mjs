@@ -153,6 +153,14 @@ const PROBES = [
     calls: []
   },
   {
+    label: 'admin without any OpenTelemetry package',
+    deny: OTEL_PACKAGES,
+    entries: {
+      './admin': ['BymaxTelemetryAdminModule', 'TraceQueryService', 'TraceQueryException']
+    },
+    calls: []
+  },
+  {
     label:
       'observability without any OpenTelemetry package but the API @prometheus-io/client requires',
     deny: OTEL_PACKAGES.filter((prefix) => prefix !== '@opentelemetry/api'),

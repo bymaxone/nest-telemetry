@@ -34,6 +34,8 @@ export default defineConfig([
   { ...common, dts: { only: true }, entry: { 'register/index': 'src/register/index.ts' } },
   // NestJS module and shutdown provider.
   { ...common, entry: { 'nest/index': 'src/nest/index.ts' } },
+  // Read-only trace query surface over the trace store; imports `@nestjs/*` and no OpenTelemetry package.
+  { ...common, entry: { 'admin/index': 'src/admin/index.ts' } },
   // Metrics contributor for `@bymax-one/nest-core`; `@prometheus-io/client` and the core package are optional peers.
   { ...common, entry: { 'observability/index': 'src/observability/index.ts' } }
 ])
