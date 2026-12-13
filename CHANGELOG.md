@@ -20,7 +20,7 @@ heading here.
   everything after the `@`; one that holds an unencoded `/` or `\` is not recognised.
 - The URL rules also apply to the attributes of span events, at export. An event that cannot be
   redacted is removed with the other events of its span.
-- A Redis statement is recognised when `db.system` or `db.system.name` is `redis` in any ASCII case,
+- A Redis statement is recognised on read when `db.system` or `db.system.name` is `redis` in any ASCII case,
   and a statement on an event follows the declaration of its event or of its span.
 
 ### Apply to a derived backend
