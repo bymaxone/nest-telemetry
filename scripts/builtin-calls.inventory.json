@@ -441,7 +441,7 @@
     "class": "guarded"
   },
   "src/sdk/redaction.ts|method|.push": {
-    "count": 3,
+    "count": 4,
     "class": "guarded"
   },
   "src/sdk/redis-statement.ts|iterate|new-Set": {

@@ -38,16 +38,16 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // nudged, and never met by shortening the text of a warning.
 //
 // Current measured sizes (brotli bytes, Node 26):
-//   sdk 15606          register 15781       nest 2891        admin 8720        observability 937
+//   sdk 15802          register 15969       nest 2891        admin 8720        observability 937
 //
 // The sdk and register bundles read at load every global binding they use after it, the timers and
 // the global object included.
 const BUDGETS = [
-  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 15.26953125 * 1024 },
+  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 15.4609375 * 1024 },
   {
     name: 'register (node --import)',
     path: 'dist/register/index.mjs',
-    brotli: 15.4404296875 * 1024
+    brotli: 15.6240234375 * 1024
   },
   { name: 'nest (module + shutdown)', path: 'dist/nest/index.mjs', brotli: 2.825 * 1024 },
   { name: 'admin (trace query)', path: 'dist/admin/index.mjs', brotli: 8.544921875 * 1024 },

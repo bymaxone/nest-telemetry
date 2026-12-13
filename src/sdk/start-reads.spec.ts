@@ -393,15 +393,10 @@ describe('startTelemetry reads each option once', () => {
         ]
         const exportsHostId =
           'host.id' in (sdkOptions.resourceDetectors[2]?.detect().attributes ?? {})
-        const written: string[] = []
-        sdkOptions.spanProcessors[1]?.onEnding?.({
-          attributes: { 'url.query': 'a=1' },
-          events: [],
-          links: [],
-          setAttribute: (key: string) => written.push(key)
-        })
+        const span = { attributes: { 'url.query': 'a=1' }, events: [], links: [] }
+        sdkOptions.spanProcessors[1]?.onEnding?.(span)
         expect(warned(/Host id redaction is disabled/)).toBe(exportsHostId)
-        expect(warned(/URL redaction is disabled/)).toBe(written.length === 0)
+        expect(warned(/URL redaction is disabled/)).toBe(span.attributes['url.query'] === 'a=1')
         swept += 1
         clearHandle()
         clearPendingStart()

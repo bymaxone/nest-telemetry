@@ -21,10 +21,17 @@ heading here.
   of span links are redacted like those of span events.
 - At export, a Redis statement in the attributes of an event or a link keeps only its command name.
   `unsafe.disableRedisArgumentRedaction` keeps it as recorded.
-- A span whose URL attributes cannot be rewritten has them removed.
+- Redaction writes a redacted copy instead of writing into what the span holds, so frozen events and
+  links, which were exported as recorded, are redacted. What cannot be copied is dropped, and a span
+  that takes no copy is marked as not sampled.
 
 A URL cut before its `@`, for example by a small `attributeValueLengthLimit`, is not recognised as
 holding user info: nothing tells it from a host and a port.
+
+### Fixed
+
+- `Span.end()` no longer throws into the host when the attributes of a span are frozen, or a URL
+  attribute cannot be written, as it did in 1.1.2.
 
 ### Apply to a derived backend
 

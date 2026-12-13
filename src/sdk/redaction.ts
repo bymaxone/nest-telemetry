@@ -10,7 +10,7 @@ import type { AttributeValue, Attributes } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
-import { NativeSet, isArray, reflectDelete } from './primordials'
+import { NativeSet, isArray, reflectDelete, reflectSet } from './primordials'
 import { STATEMENT_KEYS, declaresRedis, redisCommandName } from './redis-statement'
 import { redactUrlTarget } from './url-target'
 
@@ -162,56 +162,103 @@ export interface RedactionSwitches {
   readonly disableRedisArgumentRedaction?: boolean | undefined
 }
 
-/** The events or links of a span, as the ending hook receives them. */
-type Carriers = { attributes?: Attributes | undefined }[]
+/** A span as the ending hook receives it, and the parts of it the redaction replaces. */
+type EndingSpan = Parameters<NonNullable<SpanProcessor['onEnding']>>[0]
+type HeldPart = 'attributes' | 'events' | 'links'
+
+/** An event or a link of a span. */
+interface Carrier {
+  attributes?: Attributes | undefined
+}
 
 /**
- * Redacts the attributes of every event, or of every link. A new object takes the place of one that
- * changes. When that fails, all of them are removed, and nothing reaches the caller of `Span.end()`.
+ * Puts a redacted copy in the place of what the span holds. A span that does not take it is marked
+ * as not sampled, so that the export processors of the SDK drop it.
+ */
+function replaceHeld(span: EndingSpan, part: HeldPart, copy: unknown): void {
+  try {
+    if (reflectSet(span, part, copy)) return
+  } catch {
+    // The span refused the write; it is dropped below.
+  }
+  reflectSet(span.spanContext(), 'traceFlags', 0)
+}
+
+/** A copy of the attributes without the URL ones, or an empty one when they cannot be copied. */
+function withoutUrlAttributes(held: Attributes): Attributes {
+  try {
+    const kept: Attributes = { ...held }
+    for (const key of MARKED_URL_ATTRIBUTES) reflectDelete(kept, key)
+    for (const key of TARGET_ATTRIBUTES) reflectDelete(kept, key)
+    return kept
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Redacts the URL attributes of the span itself, into a copy. When that fails, the copy holds no
+ * URL attribute.
+ */
+function redactOwnUrls(span: EndingSpan): void {
+  const held = span.attributes
+  try {
+    let copy: Attributes | undefined
+    redactSpanUrlQuery({
+      attributes: held,
+      setAttribute: (key, value) => {
+        copy ??= { ...held }
+        copy[key] = value
+      }
+    })
+    if (copy !== undefined) replaceHeld(span, 'attributes', copy)
+  } catch {
+    replaceHeld(span, 'attributes', withoutUrlAttributes(held))
+  }
+}
+
+/** An event or a link with its attributes redacted: itself when there is nothing to do. */
+function redactedCarrier(
+  carrier: Carrier,
+  inRedis: boolean,
+  urls: boolean,
+  redis: boolean
+): Carrier {
+  const held = carrier.attributes
+  if (held === undefined) return carrier
+  const writes = [
+    ...(urls ? urlRedactions(held) : []),
+    ...(redis && (inRedis || declaresRedis(held)) ? statementRedactions(held) : [])
+  ]
+  if (writes.length === 0) return carrier
+  const next: Attributes = { ...held }
+  for (const [key, value] of writes) next[key] = value
+  return { ...carrier, attributes: next }
+}
+
+/**
+ * Redacts the attributes of every event, or of every link, into a new array. When that fails, the
+ * span is left with none of them.
  */
 function redactCarriers(
-  carriers: Carriers,
+  span: EndingSpan,
+  part: 'events' | 'links',
   spanAttributes: Attributes,
   urls: boolean,
   redis: boolean
 ): void {
   try {
     const inRedis = declaresRedis(spanAttributes)
-    for (const carrier of carriers) {
-      const held = carrier.attributes
-      if (held === undefined) continue
-      const writes = [
-        ...(urls ? urlRedactions(held) : []),
-        ...(redis && (inRedis || declaresRedis(held)) ? statementRedactions(held) : [])
-      ]
-      if (writes.length === 0) continue
-      const next: Attributes = { ...held }
-      for (const [key, value] of writes) next[key] = value
-      carrier.attributes = next
+    const copies: Carrier[] = []
+    let changed = false
+    for (const carrier of span[part]) {
+      const copy = redactedCarrier(carrier, inRedis, urls, redis)
+      changed ||= copy !== carrier
+      copies.push(copy)
     }
+    if (changed) replaceHeld(span, part, copies)
   } catch {
-    try {
-      carriers.length = 0
-    } catch {
-      // Nothing more can be removed, and the host must not see the failure.
-    }
-  }
-}
-
-/**
- * Redacts the URL attributes of the span itself. When that fails, every URL attribute is removed,
- * and nothing reaches the caller of `Span.end()`.
- */
-function redactOwnUrls(span: MutableSpanAttributes): void {
-  try {
-    redactSpanUrlQuery(span)
-  } catch {
-    try {
-      for (const key of MARKED_URL_ATTRIBUTES) reflectDelete(span.attributes, key)
-      for (const key of TARGET_ATTRIBUTES) reflectDelete(span.attributes, key)
-    } catch {
-      // Nothing more can be removed, and the host must not see the failure.
-    }
+    replaceHeld(span, part, [])
   }
 }
 
@@ -219,8 +266,9 @@ function redactOwnUrls(span: MutableSpanAttributes): void {
  * Creates the span processor that redacts every span as it ends, whichever instrumentation made it.
  *
  * @param unsafe - The switches the host turned on; each rule stays on unless its own is `true`.
- * @returns A span processor that rewrites the URL attributes of the span, of its events and of its
- *   links, and the Redis statements of its events and links.
+ * @returns A span processor that redacts the URL attributes of the span, of its events and of its
+ *   links, and the Redis statements of its events and links. What the span holds is not altered: a
+ *   redacted copy takes its place, so frozen input neither leaks nor makes `Span.end()` throw.
  */
 export function createUrlQueryRedactor(unsafe: RedactionSwitches | undefined): SpanProcessor {
   const urls = unsafe?.disableUrlRedaction !== true
@@ -228,9 +276,11 @@ export function createUrlQueryRedactor(unsafe: RedactionSwitches | undefined): S
   return {
     onStart: () => undefined,
     onEnding: (span): void => {
+      // Read first: a copy that drops every attribute would also drop what declares Redis.
+      const recorded = span.attributes
       if (urls) redactOwnUrls(span)
-      redactCarriers(span.events, span.attributes, urls, redis)
-      redactCarriers(span.links, span.attributes, urls, redis)
+      redactCarriers(span, 'events', recorded, urls, redis)
+      redactCarriers(span, 'links', recorded, urls, redis)
     },
     onEnd: () => undefined,
     shutdown: resolvedPromise,
