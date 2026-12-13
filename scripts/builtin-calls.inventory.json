@@ -53,7 +53,11 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.test": {
-    "count": 4,
+    "count": 2,
+    "class": "guarded"
+  },
+  "src/admin/read-redaction.ts|method|.toLowerCase": {
+    "count": 2,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.trim": {
