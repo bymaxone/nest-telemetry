@@ -25,7 +25,13 @@ describe('the top-level const tables of src/sdk', () => {
 
   it('lists the span attributes that carry a whole request target', () => {
     // Scenario: an attribute missing here keeps its query string in the exported span.
-    expect(TARGET_ATTRIBUTES).toStrictEqual(['url.full', 'http.url', 'http.target'])
+    expect(TARGET_ATTRIBUTES).toStrictEqual([
+      'url.full',
+      'http.url',
+      'http.target',
+      'url.path',
+      'url.original'
+    ])
   })
 
   it('lists the resource attributes dropped with the command line and with the host id', () => {

@@ -103,12 +103,160 @@ describe('span redaction through the real SDK', () => {
     )
   })
 
+  it('exports no secret from arrays, links or the Redis statement of an event', async () => {
+    // Scenario: the places a value can sit besides a string attribute of the span, through the
+    // real SDK, with the URL opt-out off and then on: the Redis rule has its own switch.
+    for (const unsafe of [{}, { disableUrlRedaction: true as const }]) {
+      started = await startTelemetry({ env: {}, unsafe })
+      const tracer = trace.getTracer('e2e')
+      const linked = tracer.startSpan('linked')
+      const span = tracer.startSpan('redis', {
+        attributes: { 'db.system.name': 'redis' },
+        links: [
+          {
+            context: linked.spanContext(),
+            attributes: { 'db.query.text': `GET ${SECRET}`, 'db.system.name': 'redis' }
+          }
+        ]
+      })
+      span.addEvent('command', { 'db.statement': `SET session ${SECRET}` })
+      span.addEvent('unreadable command', { 'db.statement': `"${SECRET}"` })
+      span.addEvent('split command', { 'db.statement': ['AUTH', SECRET] })
+      span.addEvent('bare command', { 'db.statement': 'PING' })
+      span.end()
+      await started.shutdown()
+      trace.disable()
+      context.disable()
+      propagation.disable()
+      allowRestart()
+    }
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('array', {
+      attributes: {
+        'url.full': [`/a?token=${SECRET}`],
+        'url.path': `/b?token=${SECRET}`,
+        'http.url': ['/health'],
+        'url.original': ['/c#part', null]
+      }
+    })
+    span.addLink({
+      context: span.spanContext(),
+      attributes: { 'url.original': `https://u:${SECRET}${AT}host/c` }
+    })
+    span.end()
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+    expect(collector.bodies.join('\n')).toContain(`https://REDACTED:REDACTED${AT}host/c`)
+  })
+
+  it('exports no URL secret from a span that refuses to be rewritten', async () => {
+    // Scenario: code in the process made a URL attribute refuse writes, so it must reach the
+    // export as a redacted copy and never as it was recorded.
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('read-only')
+    const { attributes } = span as unknown as { attributes: object }
+    Object.defineProperty(attributes, 'url.full', {
+      get: (): string => `https://api.example.test/reset?token=${SECRET}`,
+      set: (): never => {
+        throw new Error('refused')
+      },
+      enumerable: true,
+      configurable: true
+    })
+
+    expect(() => span.end()).not.toThrow()
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).toContain('read-only')
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+  })
+
+  it('exports no URL secret from a span whose attributes, events and links are frozen', async () => {
+    // Scenario: code in the process froze what the redaction rewrites.
+    started = await startTelemetry({ env: {} })
+    const tracer = trace.getTracer('e2e')
+    const url = `https://api.example.test/reset?token=${SECRET}`
+    const own = tracer.startSpan('frozen-attributes', { attributes: { 'url.full': url } })
+    Object.freeze((own as unknown as { attributes: object }).attributes)
+    const carried = tracer.startSpan('frozen-carriers')
+    carried.addEvent('request', { 'url.full': url })
+    carried.addLink({ context: own.spanContext(), attributes: { 'url.full': url } })
+    const { events, links } = carried as unknown as { events: object[]; links: object[] }
+    for (const held of [events, links]) {
+      Object.freeze(held[0])
+      Object.freeze(held)
+    }
+
+    own.end()
+    carried.end()
+    await started.shutdown()
+    const exported = collector.bodies.join('\n')
+    expect(exported).toContain('frozen-attributes')
+    expect(exported).toContain('frozen-carriers')
+    expect(exported).not.toContain(SECRET)
+  })
+
+  it('redacts a URL attribute that cannot be written', async () => {
+    // Scenario: one read-only property is enough for a write in place to fail.
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('one-read-only')
+    const { attributes } = span as unknown as { attributes: object }
+    Object.defineProperty(attributes, 'url.full', {
+      value: `https://api.example.test/reset?token=${SECRET}`,
+      enumerable: true,
+      configurable: true
+    })
+
+    span.end()
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).toContain('https://api.example.test/reset')
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+  })
+
+  it('keeps no value it cannot copy, and drops a span that takes no copy', async () => {
+    // Scenario: what cannot be read is removed, and a span that will not take the redacted copy
+    // is not exported at all.
+    started = await startTelemetry({ env: {} })
+    const tracer = trace.getTracer('e2e')
+    const url = `https://api.example.test/reset?token=${SECRET}`
+    const refuse = (): never => {
+      throw new Error('refused')
+    }
+    const unreadable = tracer.startSpan('unreadable-url', { attributes: { 'url.full': url } })
+    const uncopyable = tracer.startSpan('uncopyable', { attributes: { 'url.full': url } })
+    const held = (span: unknown): object => (span as { attributes: object }).attributes
+    Object.defineProperty(held(unreadable), 'http.url', {
+      value: Object.defineProperty([''], 0, { get: refuse }),
+      enumerable: true,
+      configurable: true
+    })
+    Object.defineProperty(held(uncopyable), 'note', { get: refuse, enumerable: true })
+    const kept = tracer.startSpan('refusing-copy', { attributes: { 'url.full': url } })
+    Object.defineProperty(kept, 'attributes', { writable: false })
+    Object.freeze(kept.spanContext())
+    const trapped = tracer.startSpan('throwing-copy')
+    const recorded = { 'url.full': url }
+    Object.defineProperty(trapped, 'attributes', { get: () => recorded, set: refuse })
+
+    for (const span of [unreadable, uncopyable, kept, trapped]) {
+      expect(() => span.end()).not.toThrow()
+    }
+    await started.shutdown()
+    const exported = collector.bodies.join('\n')
+    expect(exported).not.toContain(SECRET)
+    expect(exported).toContain('unreadable-url')
+    expect(exported).toContain('uncopyable')
+    expect(exported).not.toContain('refusing-copy')
+    expect(exported).not.toContain('throwing-copy')
+  })
+
   it.each([
     ['removes the events', false],
-    ['still ends the span when the events cannot be removed', true]
+    ['removes them from a frozen array too', true]
   ])('%s when an event refuses to be read', async (_outcome, isFrozen) => {
     // Scenario: code in the process altered an event, so it cannot be redacted and must not be
-    // exported as it was recorded where it can still be removed.
+    // exported as it was recorded.
     started = await startTelemetry({ env: {} })
     const span = trace.getTracer('e2e').startSpan('refusing')
     span.addEvent('request', { 'url.full': '/p' })
@@ -121,8 +269,8 @@ describe('span redaction through the real SDK', () => {
     if (isFrozen) Object.freeze(events)
 
     expect(() => span.end()).not.toThrow()
-    // An event that stays unreadable also stops the exporter from encoding the batch.
-    await started.shutdown().catch(() => undefined)
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).toContain('refusing')
     expect(collector.bodies.join('\n')).not.toContain('url.full')
   })
 

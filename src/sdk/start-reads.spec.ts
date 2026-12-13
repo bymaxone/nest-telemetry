@@ -375,7 +375,7 @@ describe('startTelemetry reads each option once', () => {
     it('warns about exactly the redactions it applies when the nth read answers the opposite', async () => {
       // Scenario: the same proxies, but the nth property read answers the opposite instead of throwing.
       // Whatever the position, the host-id and URL warnings are emitted exactly when the SDK exports the
-      // host id and leaves the URL redactor out.
+      // host id and its redactor keeps a URL query.
       const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
       const warned = (pattern: RegExp): boolean =>
         emitWarning.mock.calls.some(([text]) => pattern.test(String(text)))
@@ -388,14 +388,15 @@ describe('startTelemetry reads each option once', () => {
         const [sdkOptions] = mockNodeSdk.mock.calls[0] as unknown as [
           {
             resourceDetectors: { detect: () => { attributes: Record<string, unknown> } }[]
-            spanProcessors: unknown[]
+            spanProcessors: { onEnding?: (span: unknown) => void }[]
           }
         ]
         const exportsHostId =
           'host.id' in (sdkOptions.resourceDetectors[2]?.detect().attributes ?? {})
-        const redactorLeftOut = sdkOptions.spanProcessors.length === 2
+        const span = { attributes: { 'url.query': 'a=1' }, events: [], links: [] }
+        sdkOptions.spanProcessors[1]?.onEnding?.(span)
         expect(warned(/Host id redaction is disabled/)).toBe(exportsHostId)
-        expect(warned(/URL redaction is disabled/)).toBe(redactorLeftOut)
+        expect(warned(/URL redaction is disabled/)).toBe(span.attributes['url.query'] === 'a=1')
         swept += 1
         clearHandle()
         clearPendingStart()

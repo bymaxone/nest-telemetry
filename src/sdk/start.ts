@@ -54,7 +54,7 @@ import {
 } from './native-promise'
 import { assign, create, ErrorClass, freeze, isPromise, NativePromise } from './primordials'
 import { pollutedNames } from './prototype-guard'
-import { createUrlQueryRedactor } from './redaction'
+import { createUrlQueryRedactor, withholdRefusedSpans } from './redaction'
 import { selectResourceDetectors } from './resource-detectors'
 import { settleOptions } from './settle-options'
 import type { TelemetryHandle, TelemetryOptions } from './types'
@@ -384,17 +384,19 @@ function buildSdk(
       }
     ),
     spanProcessors: [
-      // Ordered before the batch processor, so each span is redacted in place before it is exported.
+      // Ordered before the batch processor, so each span is redacted before it is exported.
       // The exception text redactor has no opt-out for the input a parse error quotes.
       createExceptionTextRedactor(options.redactExceptionText ?? env.redactExceptionText),
-      ...(unsafe?.disableUrlRedaction === true ? [] : [createUrlQueryRedactor()]),
-      new sdkTrace.BatchSpanProcessor({
-        exporter: warnOnExportFailure(
-          guarded(new exporter.OTLPTraceExporter()),
-          'otlp-http traces'
-        ),
-        ...env.batchSpanProcessor
-      })
+      createUrlQueryRedactor(unsafe),
+      withholdRefusedSpans(
+        new sdkTrace.BatchSpanProcessor({
+          exporter: warnOnExportFailure(
+            guarded(new exporter.OTLPTraceExporter()),
+            'otlp-http traces'
+          ),
+          ...env.batchSpanProcessor
+        })
+      )
     ],
     instrumentations: [buildInstrumentations(autoInstrumentations, options, read, signals)]
   })

@@ -33,25 +33,24 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 //      legitimate, raise it (and say why); when the artifact shrinks,
 //      tighten it. Avoid >2x headroom: it silently lets bloat through.
 //
-// Calibration: a raise sets the budget to the measured size plus 30 B, written in
-// KiB and rounded up where the digits cannot hold the byte figure, and the commit
-// that raises it says why. A budget is re-derived from the built artifact, never
+// Calibration: a raise sets the budget to the measured size plus 30 B, written as
+// that byte figure divided by 1024, and the commit that raises it says why. A budget is re-derived from the built artifact, never
 // nudged, and never met by shortening the text of a warning.
 //
 // Current measured sizes (brotli bytes, Node 26):
-//   sdk 15186          register 15353       nest 2891        admin 8656        observability 937
+//   sdk 15918          register 16090       nest 2891        admin 8720        observability 937
 //
 // The sdk and register bundles read at load every global binding they use after it, the timers and
 // the global object included.
 const BUDGETS = [
-  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 14.83984375 * 1024 },
+  { name: 'sdk (programmatic start)', path: 'dist/sdk/index.mjs', brotli: 15.57421875 * 1024 },
   {
     name: 'register (node --import)',
     path: 'dist/register/index.mjs',
-    brotli: 15.0029296875 * 1024
+    brotli: 15.7421875 * 1024
   },
   { name: 'nest (module + shutdown)', path: 'dist/nest/index.mjs', brotli: 2.825 * 1024 },
-  { name: 'admin (trace query)', path: 'dist/admin/index.mjs', brotli: 8.4560546875 * 1024 },
+  { name: 'admin (trace query)', path: 'dist/admin/index.mjs', brotli: 8.544921875 * 1024 },
   {
     name: 'observability (metrics)',
     path: 'dist/observability/index.mjs',

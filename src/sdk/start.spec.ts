@@ -210,7 +210,7 @@ describe('startTelemetry', () => {
       expect(processors).toHaveLength(3)
       expect(typeof processors[0]?.onEnding).toBe('function')
       expect(typeof processors[1]?.onEnding).toBe('function')
-      expect(processors[2]).toEqual({ kind: 'batch' })
+      expect(processors[2]).toHaveProperty('onEnd', expect.any(Function))
       expect(mockSdkInstance.start).toHaveBeenCalledTimes(1)
     })
 
@@ -224,15 +224,17 @@ describe('startTelemetry', () => {
       expect(options).not.toHaveProperty('logRecordProcessors')
     })
 
-    it('omits the redacting processor and warns when URL redaction is opted out', async () => {
-      // Scenario: the explicit opt-out removes the processor and says so on the warning channel.
+    it('keeps the redacting processor and warns when URL redaction is opted out', async () => {
+      // Scenario: the opt-out says so on the warning channel. The processor stays, because its
+      // Redis rule has a switch of its own.
       const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
       await startTelemetry({ serviceName: 'api', unsafe: { disableUrlRedaction: true }, env: {} })
       const [options] = mockNodeSdk.mock.calls[0] as unknown as [Record<string, unknown>]
-      // Only the exception text redactor, which has no opt-out, stays ahead of the batch processor.
+      // The exception text redactor and the span-end redactor stay ahead of the batch processor.
       expect(options['spanProcessors']).toEqual([
         expect.objectContaining({ onEnding: expect.any(Function) }),
-        { kind: 'batch' }
+        expect.objectContaining({ onEnding: expect.any(Function) }),
+        expect.objectContaining({ onEnd: expect.any(Function) })
       ])
       expect(emitWarning).toHaveBeenCalledTimes(1)
     })

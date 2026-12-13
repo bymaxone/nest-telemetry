@@ -57,12 +57,21 @@ const CASES: readonly (readonly [string, string])[] = [
   ['?next=//a@b', ''],
   ['mailto:a@b', 'mailto:a@b'],
   ['', ''],
+  // A URL parser drops ASCII tab, line feed and carriage return before it reads.
+  [`ht\ttps://u:pw${AT}host/p`, `https://REDACTED:REDACTED${AT}host/p`],
+  [`https:\n//u:pw${AT}host/p`, `https://REDACTED:REDACTED${AT}host/p`],
+  [`https:/\r/u:pw${AT}host/p`, `https://REDACTED:REDACTED${AT}host/p`],
+  [`/\t/u:pw${AT}host/p`, `//REDACTED:REDACTED${AT}host/p`],
+  [`re\ndis://u${AT}host`, `redis://REDACTED:REDACTED${AT}host`],
+  ['https://host/a\tb\r\n', 'https://host/ab'],
+  // The stated limit: a value cut before its `@` reads as a host and a port.
+  ['https://user:hunter2', 'https://user:hunter2'],
   // The stated limit: an unencoded `/` or `\` inside a password ends the span that is searched.
   [`http://u:pa/ss${AT}host`, `http://u:pa/ss${AT}host`],
   [`http://u:pa\\ss${AT}host`, `http://u:pa\\ss${AT}host`]
 ]
 
-const KEYS = ['url.full', 'http.url', 'http.target'] as const
+const KEYS = ['url.full', 'http.url', 'http.target', 'url.path', 'url.original'] as const
 
 describe('the URL target rule', () => {
   it.each(CASES)('turns %j into %j', (recorded, expected) => {

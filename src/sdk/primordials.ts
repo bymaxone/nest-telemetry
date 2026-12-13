@@ -183,6 +183,15 @@ export const stringify = JSON.stringify
 /** `Set`, the constructor. */
 export const NativeSet = Set
 
+/** `WeakSet`, the constructor. */
+export const NativeWeakSet = WeakSet
+
+/** `WeakSet.prototype.add`, to be called with {@link apply}. */
+export const weakSetAdd = WeakSet.prototype.add
+
+/** `WeakSet.prototype.has`, to be called with {@link apply}. */
+export const weakSetHas = WeakSet.prototype.has
+
 /** `RegExp`, the constructor. */
 export const NativeRegExp = RegExp
 

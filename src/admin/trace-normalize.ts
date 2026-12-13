@@ -19,6 +19,7 @@ import {
   toNumber,
   toText
 } from '../sdk/primordials'
+import { declaresRedis } from '../sdk/redis-statement'
 import type { ResolvedAdminOptions } from './admin-options'
 import {
   NativeDate,
@@ -29,7 +30,7 @@ import {
   toIsoString,
   NO_ARGUMENTS
 } from './primordials'
-import { declaresRedis, redactReadAttribute } from './read-redaction'
+import { redactReadAttribute } from './read-redaction'
 import type { SpanEventView, SpanStatus, SpanView, TraceSummary, TraceView } from './trace-types'
 
 type Dict = Readonly<Record<string, unknown>>

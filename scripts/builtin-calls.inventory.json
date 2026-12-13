@@ -36,7 +36,7 @@
     "iterates": ["array"]
   },
   "src/admin/read-redaction.ts|iterate|new-Set": {
-    "count": 2,
+    "count": 1,
     "class": "guarded",
     "iterates": ["add", "array"]
   },
@@ -49,18 +49,10 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.replace": {
-    "count": 6,
+    "count": 5,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.test": {
-    "count": 2,
-    "class": "guarded"
-  },
-  "src/admin/read-redaction.ts|method|.toLowerCase": {
-    "count": 2,
-    "class": "guarded"
-  },
-  "src/admin/read-redaction.ts|method|.trim": {
     "count": 1,
     "class": "guarded"
   },
@@ -430,7 +422,7 @@
     "iterates": ["array"]
   },
   "src/sdk/redaction.ts|iterate|for-of": {
-    "count": 5,
+    "count": 8,
     "class": "guarded",
     "iterates": ["array"]
   },
@@ -440,12 +432,41 @@
     "iterates": ["add", "array"]
   },
   "src/sdk/redaction.ts|iterate|spread": {
-    "count": 3,
+    "count": 7,
     "class": "guarded",
     "iterates": ["array", "set"]
   },
+  "src/sdk/redaction.ts|method|.map": {
+    "count": 1,
+    "class": "guarded"
+  },
   "src/sdk/redaction.ts|method|.push": {
-    "count": 2,
+    "count": 4,
+    "class": "guarded"
+  },
+  "src/sdk/redis-statement.ts|iterate|new-Set": {
+    "count": 1,
+    "class": "guarded",
+    "iterates": ["add", "array"]
+  },
+  "src/sdk/redis-statement.ts|method|.replace": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-statement.ts|method|.some": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-statement.ts|method|.test": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-statement.ts|method|.toLowerCase": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-statement.ts|method|.trim": {
+    "count": 1,
     "class": "guarded"
   },
   "src/sdk/resource-detectors.ts|iterate|array-destructure": {
@@ -493,17 +514,12 @@
     "class": "guarded",
     "iterates": ["array"]
   },
-  "src/sdk/start.ts|iterate|spread": {
-    "count": 1,
-    "class": "guarded",
-    "iterates": ["array"]
-  },
   "src/sdk/start.ts|method|.map": {
     "count": 1,
     "class": "guarded"
   },
   "src/sdk/url-target.ts|method|.replace": {
-    "count": 2,
+    "count": 3,
     "class": "guarded"
   },
   "src/sdk/url-target.ts|method|.test": {
