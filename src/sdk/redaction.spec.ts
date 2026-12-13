@@ -258,14 +258,35 @@ describe('a Redis statement on an event or a link', () => {
 
   it('follows the declaration of the event itself', () => {
     // Scenario: the span declares nothing and the event declares Redis.
-    const events = [
-      { attributes: { 'db.system': 'redis', 'db.query.text': ['AUTH pw', '"pw" x', 7] as never } }
-    ]
+    const events = [{ attributes: { 'db.system': 'redis', 'db.query.text': 'AUTH pw' } }]
     end({}, events)
-    expect(events[0]?.attributes).toEqual({
-      'db.system': 'redis',
-      'db.query.text': ['AUTH', '[redacted]', 7]
-    })
+    expect(events[0]?.attributes).toEqual({ 'db.system': 'redis', 'db.query.text': 'AUTH' })
+  })
+
+  it.each([
+    ['a command and its arguments in an array', ['AUTH', 'hunter2']],
+    ['an array of one word', ['hunter2']],
+    ['a nested array', [['AUTH', 'hunter2']]],
+    ['an object', { command: 'AUTH hunter2' }],
+    ['a number', 7],
+    ['a boolean', true],
+    ['null', null]
+  ])('replaces the whole statement held as %s', (_shape, statement) => {
+    // Scenario: only a string says where the command name ends, so any other shape may hold the
+    // arguments apart, where each of them reads as a command name.
+    const events = [{ attributes: { 'db.statement': statement as never } }]
+    const links = [{ attributes: { 'db.query.text': statement as never } }]
+    end({ 'db.system': 'redis' }, events, links)
+    expect(events[0]?.attributes).toEqual({ 'db.statement': '[redacted]' })
+    expect(links[0]?.attributes).toEqual({ 'db.query.text': '[redacted]' })
+  })
+
+  it('leaves a statement that is a command name alone', () => {
+    // Scenario: there is nothing to cut, so the event keeps the object it was recorded with.
+    const recorded = { 'db.statement': 'PING' }
+    const events = [{ attributes: recorded }]
+    end({ 'db.system': 'redis' }, events)
+    expect(events[0]?.attributes).toBe(recorded)
   })
 
   it('leaves the statement of another database', () => {

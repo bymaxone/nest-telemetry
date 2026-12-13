@@ -422,7 +422,7 @@
     "iterates": ["array"]
   },
   "src/sdk/redaction.ts|iterate|for-of": {
-    "count": 7,
+    "count": 8,
     "class": "guarded",
     "iterates": ["array"]
   },
@@ -441,7 +441,7 @@
     "class": "guarded"
   },
   "src/sdk/redaction.ts|method|.push": {
-    "count": 2,
+    "count": 3,
     "class": "guarded"
   },
   "src/sdk/redis-statement.ts|iterate|new-Set": {

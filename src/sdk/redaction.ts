@@ -124,9 +124,20 @@ function urlRedactions(attributes: Attributes): [string, AttributeValue][] {
   return [...writes, ...rewrites(attributes, TARGET_ATTRIBUTES, redactUrlTarget)]
 }
 
-/** A Redis statement as its command name, or as the marker when it does not start with one. */
-function redactStatement(statement: string): string {
-  return redisCommandName(statement) ?? REDACTED_QUERY_VALUE
+/**
+ * The writes that cut each Redis statement to its command name. A statement that is not a string, or
+ * does not start with a command name, is replaced by the marker.
+ */
+function statementRedactions(attributes: Attributes): [string, AttributeValue][] {
+  const writes: [string, AttributeValue][] = []
+  for (const key of STATEMENT_KEYS) {
+    const held: unknown = attributes[key]
+    if (held === undefined) continue
+    const name = typeof held === 'string' ? redisCommandName(held) : undefined
+    const redacted = name ?? REDACTED_QUERY_VALUE
+    if (redacted !== held) writes.push([key, redacted])
+  }
+  return writes
 }
 
 /**
@@ -171,9 +182,7 @@ function redactCarriers(
       if (held === undefined) continue
       const writes = [
         ...(urls ? urlRedactions(held) : []),
-        ...(redis && (inRedis || declaresRedis(held))
-          ? rewrites(held, STATEMENT_KEYS, redactStatement)
-          : [])
+        ...(redis && (inRedis || declaresRedis(held)) ? statementRedactions(held) : [])
       ]
       if (writes.length === 0) continue
       const next: Attributes = { ...held }

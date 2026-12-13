@@ -121,6 +121,8 @@ describe('span redaction through the real SDK', () => {
       })
       span.addEvent('command', { 'db.statement': `SET session ${SECRET}` })
       span.addEvent('unreadable command', { 'db.statement': `"${SECRET}"` })
+      span.addEvent('split command', { 'db.statement': ['AUTH', SECRET] })
+      span.addEvent('bare command', { 'db.statement': 'PING' })
       span.end()
       await started.shutdown()
       trace.disable()
