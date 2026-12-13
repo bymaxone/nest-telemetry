@@ -25,6 +25,9 @@ const CLIENT_ADDRESS_KEYS = new NativeSet([
 
 const STATEMENT_KEYS = new NativeSet(['db.statement', 'db.query.text'])
 
+/** A Redis command name, such as `SET` or `JSON.SET`. */
+const COMMAND_NAME = /^[A-Za-z][\w.-]*$/
+
 /** Characters an address or a name is written with, and the zone of an IPv6 address. */
 const TOKEN = /[\w.:]+(?:%[\w.-]+)?/g
 const ZONE = /%.*$/
@@ -67,24 +70,28 @@ export function maskClientAddress(value: string): string {
  * @param key - The attribute name.
  * @param value - The value as a string.
  * @param all - Every string attribute of the span, to tell a Redis statement from another.
+ * @param isText - False when the store held the value as anything but a string. The rules for a
+ *   target, a client address and a Redis statement read text, so such a value is not returned.
  * @returns The value to return.
  */
 export function redactReadAttribute(
   key: string,
   value: string,
-  all: Readonly<Record<string, string>>
+  all: Readonly<Record<string, string>>,
+  isText?: boolean
 ): string {
   if (key === 'url.query') return REDACTED
-  if ((TARGET_KEYS as readonly string[]).includes(key)) {
+  const isTarget = (TARGET_KEYS as readonly string[]).includes(key)
+  const isAddress = CLIENT_ADDRESS_KEYS.has(key)
+  const isRedisStatement =
+    STATEMENT_KEYS.has(key) && (all['db.system'] === 'redis' || all['db.system.name'] === 'redis')
+  if (isText === false && (isTarget || isAddress || isRedisStatement)) return REDACTED
+  if (isTarget) {
     const cut = value.indexOf('?')
     return cut === -1 ? value : value.slice(0, cut)
   }
-  if (CLIENT_ADDRESS_KEYS.has(key)) return maskClientAddress(value)
-  if (
-    STATEMENT_KEYS.has(key) &&
-    (all['db.system'] === 'redis' || all['db.system.name'] === 'redis')
-  ) {
-    return value.trim().replace(/\s[\s\S]*/, '')
-  }
-  return value
+  if (isAddress) return maskClientAddress(value)
+  if (!isRedisStatement) return value
+  const command = value.trim().replace(/\s[\s\S]*/, '')
+  return command === '' || COMMAND_NAME.test(command) ? command : REDACTED
 }

@@ -61,7 +61,7 @@
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.test": {
-    "count": 1,
+    "count": 2,
     "class": "guarded"
   },
   "src/admin/read-redaction.ts|method|.trim": {
@@ -112,7 +112,7 @@
     "class": "guarded"
   },
   "src/admin/trace-normalize.ts|iterate|array-destructure": {
-    "count": 3,
+    "count": 4,
     "class": "guarded",
     "iterates": ["array"]
   },
@@ -151,7 +151,7 @@
     "class": "guarded"
   },
   "src/admin/trace-normalize.ts|method|.map": {
-    "count": 9,
+    "count": 10,
     "class": "guarded"
   },
   "src/admin/trace-normalize.ts|method|.padStart": {

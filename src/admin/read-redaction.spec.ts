@@ -135,4 +135,13 @@ describe('read-back redaction', () => {
     expect(redactReadAttribute('db.statement', 'GET\nk v', redis)).toBe('GET')
     expect(redactReadAttribute('db.statement', 'PING', redis)).toBe('PING')
   })
+
+  it('redacts a redis statement whose first word is not a command name', () => {
+    // Scenario: a producer wrote no command name first: JSON text, or a colon-joined command.
+    const redis = { 'db.system': 'redis' }
+    for (const text of ['["SET","k","v"]', '{"cmd":"SET","key":"k"}', 'SET:k:v', '"SET k"']) {
+      expect(redactReadAttribute('db.statement', text, redis)).toBe(REDACTED)
+    }
+    expect(redactReadAttribute('db.statement', 'JSON.SET k $ v', redis)).toBe('JSON.SET')
+  })
 })

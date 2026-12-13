@@ -183,18 +183,19 @@ function flatten(value: unknown): string | undefined {
  * Reads an attribute list into an ordered list of unique keys and full-length strings.
  *
  * @param list - The OTLP attribute list.
- * @returns The entries in store order.
+ * @returns The entries in store order, each with whether the store held it as a string.
  */
-function readEntries(list: unknown): [string, string][] {
+function readEntries(list: unknown): [string, string, boolean][] {
   const seen = new NativeSet<string>()
-  const entries: [string, string][] = []
+  const entries: [string, string, boolean][] = []
   for (const item of asList(list)) {
     const pair = asDict(item)
     const key = own(pair, 'key')
-    const flat = flatten(own(pair, 'value'))
+    const value = own(pair, 'value')
+    const flat = flatten(value)
     if (typeof key !== 'string' || key === '' || flat === undefined || seen.has(key)) continue
     seen.add(key)
-    entries.push([key, flat])
+    entries.push([key, flat, typeof own(asDict(value), 'stringValue') === 'string'])
   }
   return entries
 }
@@ -210,13 +211,13 @@ function readAttributes(list: unknown, options: ResolvedAdminOptions): Record<st
   // The redaction context is every attribute of the span: the cap bounds what is returned, and a
   // statement kept while its `db.system` was cut must still be recognised as a Redis payload.
   const every = readEntries(list)
-  const all = fromEntries(every)
+  const all = fromEntries(every.map(([key, value]): [string, string] => [key, value]))
   return fromEntries(
     every
       .slice(0, options.maxAttributes)
-      .map(([key, value]) => [
+      .map(([key, value, isText]) => [
         key,
-        redactReadAttribute(key, value, all).slice(0, options.maxAttributeValueChars)
+        redactReadAttribute(key, value, all, isText).slice(0, options.maxAttributeValueChars)
       ])
   )
 }

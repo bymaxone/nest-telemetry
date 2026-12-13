@@ -681,3 +681,37 @@ describe('events and counts', () => {
     expect(view?.spans[0]?.events.map((e) => e.name)).toEqual(['ok'])
   })
 })
+
+describe('a structured value under a key that is redacted as text', () => {
+  const list = { arrayValue: { values: [{ stringValue: 'SET' }, { stringValue: 'private-key' }] } }
+  const pairs = { kvlistValue: { values: [str('query', 'token=private')] } }
+
+  const read = (system: string, key: string, value: unknown): string | undefined => {
+    const attributes = [str('db.system', system), { key, value }]
+    const answer = body([{ attrs: svc('api'), spans: [span({ attributes })] }])
+    return normalizeTrace(answer, TRACE, open)?.spans[0]?.attributes[key]
+  }
+
+  it.each([
+    ['db.query.text', list],
+    ['db.statement', pairs],
+    ['db.statement', { bytesValue: 'U0VUIGsgdg' }],
+    ['url.full', pairs],
+    ['http.target', list],
+    [
+      'client.address',
+      { arrayValue: { values: [{ stringValue: '203.0.113.7' }, { stringValue: '198.51.100.9' }] } }
+    ],
+    ['network.peer.address', { kvlistValue: { values: [str('ip', '203.0.113.7')] } }],
+    ['net.peer.ip', { bytesValue: 'MjAzLjAuMTEzLjc=' }]
+  ])('redacts %s held as %j', (key, value) => {
+    // Scenario: the rules read text, so a value the store held as anything else is not returned.
+    expect(read('redis', key, value)).toBe('[redacted]')
+  })
+
+  it('leaves a structured statement of another store and any other attribute as JSON', () => {
+    // Scenario: only the keys with a text rule lose a structured value.
+    expect(read('mongodb', 'db.query.text', list)).toBe('["SET","private-key"]')
+    expect(read('redis', 'app.items', list)).toBe('["SET","private-key"]')
+  })
+})

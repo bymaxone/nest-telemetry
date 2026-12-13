@@ -176,6 +176,29 @@ describe('trace payload shapes', () => {
     expect(got).not.toHaveProperty('empty')
   })
 
+  it('returns nothing of a structured value under a key that is redacted as text', async () => {
+    // Scenario: the rules read text, so a value the store held as a list is not returned.
+    const list = { arrayValue: { values: [str('SET'), str('private-key')] } }
+    const attributes = [
+      attr('db.system', str('redis')),
+      attr('db.query.text', list),
+      attr('db.statement', str('["SET","private-key"]')),
+      attr('url.full', list),
+      attr('client.address', list)
+    ]
+    const base = await start(() =>
+      ok(trace([span(raw('aaaaaaaaaaaaaaa1'), 'root', { attributes })]))
+    )
+    const view = await svc({ storeUrl: base }).getTrace(TRACE_ID)
+    expect(view.spans[0]?.attributes).toEqual({
+      'db.system': 'redis',
+      'db.query.text': '[redacted]',
+      'db.statement': '[redacted]',
+      'url.full': '[redacted]',
+      'client.address': '[redacted]'
+    })
+  })
+
   it('reads kinds, statuses, ids, events and orders spans with ties broken by name and id', async () => {
     // Scenario: kinds as numbers and names, statuses by number and code name, hex and base64 ids.
     const base = await start(() => ok(trace(SPANS)))
