@@ -54,7 +54,7 @@ import {
 } from './native-promise'
 import { assign, create, ErrorClass, freeze, isPromise, NativePromise } from './primordials'
 import { pollutedNames } from './prototype-guard'
-import { createUrlQueryRedactor } from './redaction'
+import { createUrlQueryRedactor, withholdRefusedSpans } from './redaction'
 import { selectResourceDetectors } from './resource-detectors'
 import { settleOptions } from './settle-options'
 import type { TelemetryHandle, TelemetryOptions } from './types'
@@ -388,13 +388,15 @@ function buildSdk(
       // The exception text redactor has no opt-out for the input a parse error quotes.
       createExceptionTextRedactor(options.redactExceptionText ?? env.redactExceptionText),
       createUrlQueryRedactor(unsafe),
-      new sdkTrace.BatchSpanProcessor({
-        exporter: warnOnExportFailure(
-          guarded(new exporter.OTLPTraceExporter()),
-          'otlp-http traces'
-        ),
-        ...env.batchSpanProcessor
-      })
+      withholdRefusedSpans(
+        new sdkTrace.BatchSpanProcessor({
+          exporter: warnOnExportFailure(
+            guarded(new exporter.OTLPTraceExporter()),
+            'otlp-http traces'
+          ),
+          ...env.batchSpanProcessor
+        })
+      )
     ],
     instrumentations: [buildInstrumentations(autoInstrumentations, options, read, signals)]
   })

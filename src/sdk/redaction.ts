@@ -10,7 +10,16 @@ import type { AttributeValue, Attributes } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
-import { NativeSet, isArray, reflectDelete, reflectSet } from './primordials'
+import {
+  NativeSet,
+  NativeWeakSet,
+  apply,
+  isArray,
+  reflectDelete,
+  reflectSet,
+  weakSetAdd,
+  weakSetHas
+} from './primordials'
 import { STATEMENT_KEYS, declaresRedis, redisCommandName } from './redis-statement'
 import { redactUrlTarget } from './url-target'
 
@@ -62,10 +71,8 @@ export const DEFAULT_REDACTED_QUERY_PARAMS: readonly string[] = [
 ]
 
 /**
- * The mutable-span surface the redaction needs: the recorded attributes to read and the SDK's
- * supported `setAttribute` writer. A span processor's `onEnding` hook receives a span of this
- * shape, which is why redaction runs there and not in `onEnd`, whose `ReadableSpan` the SDK does
- * not intend to be written.
+ * The surface {@link redactSpanUrlQuery} needs: the attributes to read and a writer that takes each
+ * redacted value.
  */
 export interface MutableSpanAttributes {
   /** Attributes recorded so far. */
@@ -171,17 +178,32 @@ interface Carrier {
   attributes?: Attributes | undefined
 }
 
+/** Spans the redaction could not finish: none of them reaches the export processor. */
+const refusedSpans = new NativeWeakSet<object>()
+
 /**
- * Puts a redacted copy in the place of what the span holds. A span that does not take it is marked
- * as not sampled, so that the export processors of the SDK drop it.
+ * Stands in front of the export processor and keeps from it every span the redaction refused. It
+ * holds its own record of them, so it does not depend on anything being written on the span.
+ *
+ * @param exporting - The processor that exports spans.
+ * @returns A span processor that hands `exporting` every span but the refused ones.
  */
-function replaceHeld(span: EndingSpan, part: HeldPart, copy: unknown): void {
-  try {
-    if (reflectSet(span, part, copy)) return
-  } catch {
-    // The span refused the write; it is dropped below.
+export function withholdRefusedSpans(exporting: SpanProcessor): SpanProcessor {
+  return {
+    onStart: (span, context): void => {
+      exporting.onStart(span, context)
+    },
+    onEnd: (span): void => {
+      if (apply(weakSetHas, refusedSpans, [span]) !== true) exporting.onEnd(span)
+    },
+    shutdown: () => exporting.shutdown(),
+    forceFlush: () => exporting.forceFlush()
   }
-  reflectSet(span.spanContext(), 'traceFlags', 0)
+}
+
+/** Puts a redacted copy in the place of what the span holds. A span that does not take it is refused. */
+function replaceHeld(span: EndingSpan, part: HeldPart, copy: unknown): void {
+  if (!reflectSet(span, part, copy)) apply(weakSetAdd, refusedSpans, [span])
 }
 
 /** A copy of the attributes without the URL ones, or an empty one when they cannot be copied. */
@@ -276,11 +298,16 @@ export function createUrlQueryRedactor(unsafe: RedactionSwitches | undefined): S
   return {
     onStart: () => undefined,
     onEnding: (span): void => {
-      // Read first: a copy that drops every attribute would also drop what declares Redis.
-      const recorded = span.attributes
-      if (urls) redactOwnUrls(span)
-      redactCarriers(span, 'events', recorded, urls, redis)
-      redactCarriers(span, 'links', recorded, urls, redis)
+      try {
+        // Read first: a copy that drops every attribute would also drop what declares Redis.
+        const recorded = span.attributes
+        if (urls) redactOwnUrls(span)
+        redactCarriers(span, 'events', recorded, urls, redis)
+        redactCarriers(span, 'links', recorded, urls, redis)
+      } catch {
+        // Whatever a span throws here, it is not exported and `Span.end()` does not throw.
+        apply(weakSetAdd, refusedSpans, [span])
+      }
     },
     onEnd: () => undefined,
     shutdown: resolvedPromise,

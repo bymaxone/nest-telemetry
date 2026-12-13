@@ -13,6 +13,7 @@ import {
   REDACTED_QUERY_VALUE,
   buildRedactedQueryParams,
   createUrlQueryRedactor,
+  withholdRefusedSpans,
   redactSpanUrlQuery,
   serializeRedisCommandName
 } from './redaction'
@@ -355,20 +356,18 @@ describe('a span that refuses to be altered', () => {
   const SECRET = '/reset?token=planted'
   const held = (): { 'url.full': string } => ({ 'url.full': SECRET })
 
-  /** A span with its context, ended; a part that was replaced is read from it. */
+  /** A span, ended; a part that was replaced is read from it. */
   function ended(span: object): {
     attributes: Attributes
     events: { attributes?: Attributes }[]
     links: { attributes?: Attributes }[]
-    traceFlags: number
   } {
-    const context = { traceFlags: 1 }
     const whole = Object.defineProperties(
-      { events: [], links: [], spanContext: () => context },
+      { events: [], links: [] },
       Object.getOwnPropertyDescriptors(span)
     )
     createUrlQueryRedactor({}).onEnding?.(whole as never)
-    return Object.assign(whole, { traceFlags: context.traceFlags }) as never
+    return whole as never
   }
 
   /** A read or a write that is refused, as one on a frozen object is. */
@@ -386,7 +385,6 @@ describe('a span that refuses to be altered', () => {
       note: 'kept'
     })
     expect(attributes['url.full']).toBe(SECRET)
-    expect(span.traceFlags).toBe(1)
   })
 
   it('redacts a single attribute that cannot be written', () => {
@@ -428,13 +426,61 @@ describe('a span that refuses to be altered', () => {
     expect(ended({ attributes: {}, [part]: list })[part]).toEqual([])
   })
 
+  /** Runs a span through the redaction and then the gate, and says whether it reached the export. */
+  function exported(span: object): boolean {
+    const passed: unknown[] = []
+    const next = { onEnd: (ended: unknown): number => passed.push(ended) }
+    createUrlQueryRedactor({}).onEnding?.(span as never)
+    withholdRefusedSpans(next as never).onEnd(span as never)
+    return passed.length === 1
+  }
+
+  /** A span that holds a URL secret and takes the given `attributes` property. */
+  const holding = (descriptor: PropertyDescriptor, context: object = { traceFlags: 1 }): object =>
+    Object.defineProperty(
+      { events: [], links: [], spanContext: () => context },
+      'attributes',
+      descriptor
+    )
+
   it.each([
-    ['a setter that throws', { get: (): object => Object.freeze(held()), set: refuse }],
-    ['no write at all', { value: Object.freeze(held()), writable: false }]
-  ])('marks a span with %s as not sampled, without throwing', (_case, descriptor) => {
+    ['a setter that throws', { get: (): object => held(), set: refuse }, { traceFlags: 1 }],
+    ['no write at all', { value: held(), writable: false }, { traceFlags: 1 }],
+    ['no write and a frozen context', { value: held(), writable: false }, Object.freeze({})],
+    ['a getter that throws', { get: refuse }, Object.freeze({})]
+  ])('withholds a span with %s, without throwing', (_case, descriptor, context) => {
     // Scenario: the redacted copy cannot be put in place, so the span must not be exported.
-    const span = ended(Object.defineProperty({}, 'attributes', descriptor))
-    expect(span.traceFlags).toBe(0)
+    expect(exported(holding(descriptor, context))).toBe(false)
+  })
+
+  it('withholds a span that takes no new field at all', () => {
+    // Scenario: the span is closed to new properties, its context is frozen and the field is
+    // read-only, so nothing can be written on it.
+    const span = Object.preventExtensions(
+      holding({ value: held(), writable: false }, Object.freeze({}))
+    )
+    expect(exported(span)).toBe(false)
+  })
+
+  it('hands every other span to the export processor, and delegates the rest', async () => {
+    // Scenario: the gate is in front of the only export path, so it must pass everything else.
+    const next = {
+      onStart: jest.fn(),
+      onEnd: jest.fn(),
+      shutdown: jest.fn(() => Promise.resolve()),
+      forceFlush: jest.fn(() => Promise.resolve())
+    }
+    const gate = withholdRefusedSpans(next as never)
+    const span = {}
+    gate.onStart(span as never, 'context' as never)
+    gate.onEnd(span as never)
+    await gate.forceFlush()
+    await gate.shutdown()
+    expect(next.onStart).toHaveBeenCalledWith(span, 'context')
+    expect(next.onEnd).toHaveBeenCalledWith(span)
+    expect(next.forceFlush).toHaveBeenCalledTimes(1)
+    expect(next.shutdown).toHaveBeenCalledTimes(1)
+    expect(exported(holding({ value: held(), writable: true }))).toBe(true)
   })
 })
 

@@ -210,7 +210,7 @@ describe('startTelemetry', () => {
       expect(processors).toHaveLength(3)
       expect(typeof processors[0]?.onEnding).toBe('function')
       expect(typeof processors[1]?.onEnding).toBe('function')
-      expect(processors[2]).toEqual({ kind: 'batch' })
+      expect(processors[2]).toHaveProperty('onEnd', expect.any(Function))
       expect(mockSdkInstance.start).toHaveBeenCalledTimes(1)
     })
 
@@ -234,7 +234,7 @@ describe('startTelemetry', () => {
       expect(options['spanProcessors']).toEqual([
         expect.objectContaining({ onEnding: expect.any(Function) }),
         expect.objectContaining({ onEnding: expect.any(Function) }),
-        { kind: 'batch' }
+        expect.objectContaining({ onEnd: expect.any(Function) })
       ])
       expect(emitWarning).toHaveBeenCalledTimes(1)
     })

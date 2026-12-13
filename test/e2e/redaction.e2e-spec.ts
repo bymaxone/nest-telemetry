@@ -152,8 +152,8 @@ describe('span redaction through the real SDK', () => {
   })
 
   it('exports no URL secret from a span that refuses to be rewritten', async () => {
-    // Scenario: code in the process made a URL attribute refuse writes, so it cannot be redacted
-    // and must not be exported as it was recorded.
+    // Scenario: code in the process made a URL attribute refuse writes, so it must reach the
+    // export as a redacted copy and never as it was recorded.
     started = await startTelemetry({ env: {} })
     const span = trace.getTracer('e2e').startSpan('read-only')
     const { attributes } = span as unknown as { attributes: object }
@@ -234,6 +234,7 @@ describe('span redaction through the real SDK', () => {
     Object.defineProperty(held(uncopyable), 'note', { get: refuse, enumerable: true })
     const kept = tracer.startSpan('refusing-copy', { attributes: { 'url.full': url } })
     Object.defineProperty(kept, 'attributes', { writable: false })
+    Object.freeze(kept.spanContext())
     const trapped = tracer.startSpan('throwing-copy')
     const recorded = { 'url.full': url }
     Object.defineProperty(trapped, 'attributes', { get: () => recorded, set: refuse })
@@ -244,16 +245,18 @@ describe('span redaction through the real SDK', () => {
     await started.shutdown()
     const exported = collector.bodies.join('\n')
     expect(exported).not.toContain(SECRET)
+    expect(exported).toContain('unreadable-url')
+    expect(exported).toContain('uncopyable')
     expect(exported).not.toContain('refusing-copy')
     expect(exported).not.toContain('throwing-copy')
   })
 
   it.each([
     ['removes the events', false],
-    ['still ends the span when the events cannot be removed', true]
+    ['removes them from a frozen array too', true]
   ])('%s when an event refuses to be read', async (_outcome, isFrozen) => {
     // Scenario: code in the process altered an event, so it cannot be redacted and must not be
-    // exported as it was recorded where it can still be removed.
+    // exported as it was recorded.
     started = await startTelemetry({ env: {} })
     const span = trace.getTracer('e2e').startSpan('refusing')
     span.addEvent('request', { 'url.full': '/p' })
@@ -266,8 +269,8 @@ describe('span redaction through the real SDK', () => {
     if (isFrozen) Object.freeze(events)
 
     expect(() => span.end()).not.toThrow()
-    // An event that stays unreadable also stops the exporter from encoding the batch.
-    await started.shutdown().catch(() => undefined)
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).toContain('refusing')
     expect(collector.bodies.join('\n')).not.toContain('url.full')
   })
 
