@@ -27,7 +27,7 @@ export interface TelemetryOptionError extends Error {
  */
 export interface UnsafeOptions {
   /**
-   * Keeps `url.query`, `url.full`, `http.url` and `http.target` as the instrumentations set them.
+   * Keeps the URL attributes of spans and of their events as the instrumentations set them.
    * Only the span-end redaction is switched off: the credential-parameter redaction on outgoing
    * request URLs stays on.
    */

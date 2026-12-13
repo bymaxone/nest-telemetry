@@ -4,10 +4,11 @@
  *
  * The write side redacts what this library's own SDK exports, but a trace in the store can come
  * from any producer and from before redaction existed, so a read applies the same rules again and
- * masks client addresses. It imports nothing from the SDK.
+ * masks client addresses. Of the SDK it shares the rule for a request target and the primordials.
  */
 
 import { NativeSet } from '../sdk/primordials'
+import { redactUrlTarget } from '../sdk/url-target'
 
 /** Marker a redacted query string is replaced with; equal to the write side's. */
 export const REDACTED = '[redacted]'
@@ -65,6 +66,18 @@ export function maskClientAddress(value: string): string {
 }
 
 /**
+ * Tells whether a set of attributes declares Redis as its database system.
+ *
+ * @param all - String attributes by name.
+ * @returns True when `db.system` or `db.system.name` is Redis, in any case.
+ */
+export function declaresRedis(all: Readonly<Record<string, string>>): boolean {
+  return (
+    all['db.system']?.toLowerCase() === 'redis' || all['db.system.name']?.toLowerCase() === 'redis'
+  )
+}
+
+/**
  * Redacts one attribute value for a read.
  *
  * @param key - The attribute name.
@@ -72,24 +85,22 @@ export function maskClientAddress(value: string): string {
  * @param all - Every string attribute of the span, to tell a Redis statement from another.
  * @param isText - False when the store held the value as anything but a string. The rules for a
  *   target, a client address and a Redis statement read text, so such a value is not returned.
+ * @param inRedis - True when what holds these attributes declares Redis: the span of an event.
  * @returns The value to return.
  */
 export function redactReadAttribute(
   key: string,
   value: string,
   all: Readonly<Record<string, string>>,
-  isText?: boolean
+  isText?: boolean,
+  inRedis?: boolean
 ): string {
-  if (key === 'url.query') return REDACTED
+  if (key === 'url.query' || key === 'url.fragment') return REDACTED
   const isTarget = (TARGET_KEYS as readonly string[]).includes(key)
   const isAddress = CLIENT_ADDRESS_KEYS.has(key)
-  const isRedisStatement =
-    STATEMENT_KEYS.has(key) && (all['db.system'] === 'redis' || all['db.system.name'] === 'redis')
+  const isRedisStatement = STATEMENT_KEYS.has(key) && (inRedis === true || declaresRedis(all))
   if (isText === false && (isTarget || isAddress || isRedisStatement)) return REDACTED
-  if (isTarget) {
-    const cut = value.indexOf('?')
-    return cut === -1 ? value : value.slice(0, cut)
-  }
+  if (isTarget) return redactUrlTarget(value)
   if (isAddress) return maskClientAddress(value)
   if (!isRedisStatement) return value
   const command = value.trim().replace(/\s[\s\S]*/, '')

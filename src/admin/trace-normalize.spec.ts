@@ -715,3 +715,34 @@ describe('a structured value under a key that is redacted as text', () => {
     expect(read('redis', 'app.items', list)).toBe('["SET","private-key"]')
   })
 })
+
+describe('a statement on an event', () => {
+  const read = (spanSystem: string, eventAttributes: unknown[]): string | undefined => {
+    const events = [{ name: 'query', timeUnixNano: T0.toString(), attributes: eventAttributes }]
+    const spans = [span({ attributes: [str('db.system', spanSystem)], events })]
+    const view = normalizeTrace(body([{ attrs: svc('api'), spans }]), TRACE, open)
+    return view?.spans[0]?.events[0]?.attributes['db.statement']
+  }
+
+  const statement = str('db.statement', 'SET k secret')
+
+  it('is reduced when its span says Redis', () => {
+    // Scenario: the event carries the statement and leaves the system to its span.
+    expect(read('REDIS', [statement])).toBe('SET')
+  })
+
+  it('is reduced when the event says Redis and the span does not', () => {
+    // Scenario: either declaration counts.
+    expect(read('mysql', [str('db.system', 'redis'), statement])).toBe('SET')
+  })
+
+  it('is reduced when the span says Redis and the event says otherwise', () => {
+    // Scenario: an event does not override a Redis span.
+    expect(read('redis', [str('db.system', 'mysql'), statement])).toBe('SET')
+  })
+
+  it('is returned when neither says Redis', () => {
+    // Scenario: a statement not known to be Redis is left as it is.
+    expect(read('mysql', [statement])).toBe('SET k secret')
+  })
+})

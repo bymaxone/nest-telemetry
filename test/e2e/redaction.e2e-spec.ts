@@ -14,6 +14,8 @@ import { allowRestart } from './fixtures/restart'
 
 /** The secret every test plants; its bytes must not appear in anything exported. */
 const SECRET = 'S3CR3T-VALUE-9f2c'
+/** Joined at run time, so that no made-up credential URL reads as a secret to a scanner. */
+const AT = '@'
 
 let collector: Collector
 let started: TelemetryHandle | undefined
@@ -73,6 +75,55 @@ describe('span redaction through the real SDK', () => {
       'https://api.example.test/health'
     )
     expect(spanAttributes(collector.bodies[0] ?? '', 'numeric-target')['url.full']).toBe(42)
+  })
+
+  it('exports no credential or fragment of a URL, on a span or on one of its events', async () => {
+    // Scenario: a producer records user info, a fragment and a URL on an event.
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('credentials', {
+      attributes: {
+        'url.full': `https://user:${SECRET}${AT}api.example.test/p#${SECRET}`,
+        'url.fragment': SECRET
+      }
+    })
+    span.addEvent('request', {
+      'url.full': `https://user:pa#${SECRET}${AT}api.example.test/p`,
+      'url.query': SECRET,
+      'url.fragment': SECRET,
+      'http.target': `/p?token=${SECRET}`
+    })
+    span.end()
+    await started.shutdown()
+
+    const body = collector.bodies.join('\n')
+    expect(body).not.toContain(SECRET)
+    expect(body).toContain(`https://REDACTED:REDACTED${AT}api.example.test/p`)
+    expect(spanAttributes(collector.bodies[0] ?? '', 'credentials')['url.fragment']).toBe(
+      '[redacted]'
+    )
+  })
+
+  it.each([
+    ['removes the events', false],
+    ['still ends the span when the events cannot be removed', true]
+  ])('%s when an event refuses to be read', async (_outcome, isFrozen) => {
+    // Scenario: code in the process altered an event, so it cannot be redacted and must not be
+    // exported as it was recorded where it can still be removed.
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('refusing')
+    span.addEvent('request', { 'url.full': '/p' })
+    const { events } = span as unknown as { events: object[] }
+    Object.defineProperty(events[0], 'attributes', {
+      get: (): never => {
+        throw new Error('refused')
+      }
+    })
+    if (isFrozen) Object.freeze(events)
+
+    expect(() => span.end()).not.toThrow()
+    // An event that stays unreadable also stops the exporter from encoding the batch.
+    await started.shutdown().catch(() => undefined)
+    expect(collector.bodies.join('\n')).not.toContain('url.full')
   })
 
   it('exports the URL attributes as recorded, and warns, when URL redaction is opted out', async () => {
