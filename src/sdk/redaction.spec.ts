@@ -298,11 +298,16 @@ describe('a Redis statement on an event or a link', () => {
     expect(events[0]?.attributes).toBe(recorded)
   })
 
-  it('leaves the statement of another database', () => {
+  it.each([
+    ['the span declares another database', { 'db.system': 'postgresql' }],
+    ['nothing declares a database', {}]
+  ])('leaves a statement as recorded when %s', (_case, attributes) => {
     // Scenario: only Redis statements are cut; SQL is the instrumentation's to redact.
     const events = [{ attributes: { 'db.statement': 'SELECT 1' } }]
-    end({ 'db.system': 'postgresql' }, events)
-    expect(events[0]?.attributes).toEqual({ 'db.statement': 'SELECT 1' })
+    const links = [{ attributes: { 'db.query.text': 'SELECT 2' } }]
+    const span = end(attributes, events, links)
+    expect(span.events[0]?.attributes).toEqual({ 'db.statement': 'SELECT 1' })
+    expect(span.links[0]?.attributes).toEqual({ 'db.query.text': 'SELECT 2' })
   })
 
   it('keeps the arguments when the host switched Redis redaction off', () => {
@@ -461,6 +466,18 @@ describe('a span that refuses to be altered', () => {
       holding({ value: held(), writable: false }, Object.freeze({}))
     )
     expect(exported(span)).toBe(false)
+  })
+
+  it('records the refusal and still redacts the events and links, none of which is exported', () => {
+    // Scenario: the attributes of the span refuse the copy. The span is recorded as refused
+    // where that happens, and the rest of it is redacted all the same.
+    const span = Object.defineProperty(
+      { events: [{ attributes: held() }], links: [{ attributes: held() }] },
+      'attributes',
+      { value: held(), writable: false }
+    )
+    expect(exported(span)).toBe(false)
+    expect(JSON.stringify([span.events, span.links])).not.toContain('planted')
   })
 
   it('hands every other span to the export processor, and delegates the rest', async () => {
