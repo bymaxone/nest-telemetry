@@ -137,7 +137,7 @@ describe('read-back redaction', () => {
   })
 
   it('masks an IPv4 address written with a zone and drops the zone', () => {
-    // Scenario: with the zone left in the way, the address would be returned whole.
+    // Scenario: the zone goes with the mask; an address that was masked does not keep it.
     expect(maskClientAddress('192.168.1.5%eth0')).toBe('192.168.1.x')
     expect(maskClientAddress('peer 10.0.0.7%en0 down')).toBe('peer 10.0.0.x down')
   })

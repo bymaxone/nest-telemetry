@@ -1,6 +1,6 @@
 /**
  * @fileoverview Proves the built `./admin` subpath against a real Tempo: it sends two traces, one with
- * a root from another service, over OTLP/HTTP, waits for the store to index them, then reads it back through the public module and
+ * a root from another service, over OTLP/HTTP, waits for the store to index them, then reads them back through the public module and
  * checks the refusals that depend on what the store returns. The jest end-to-end suites stay hermetic;
  * this is the check that a fixture could not make.
  *
