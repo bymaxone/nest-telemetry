@@ -111,6 +111,15 @@ describe('redactSpanUrlQuery', () => {
   })
 })
 
+describe('url.fragment', () => {
+  it('is replaced with the marker, as url.query is', () => {
+    // Scenario: a fragment can carry an access token, and the targets already lose theirs.
+    const span = fakeSpan({ 'url.fragment': 'access_token=1' })
+    redactSpanUrlQuery(span)
+    expect(span.writes).toEqual([['url.fragment', '[redacted]']])
+  })
+})
+
 describe('REDACTED_QUERY_VALUE', () => {
   it('is a constant marker rather than any part of the removed text', () => {
     // Scenario: an operator can tell a query was present without learning what it held.
@@ -122,9 +131,54 @@ describe('createUrlQueryRedactor', () => {
   it('redacts the span when it ends', () => {
     // Scenario: the processor's onEnding hook receives the mutable span and redacts it before
     // any exporting processor sees it.
-    const span = fakeSpan({ 'url.query': 'a=1' })
+    const span = Object.assign(fakeSpan({ 'url.query': 'a=1' }), { events: [] })
     createUrlQueryRedactor().onEnding?.(span as never)
     expect(span.writes).toEqual([['url.query', '[redacted]']])
+  })
+
+  it('redacts the URL attributes of every event and leaves the other events as they are', () => {
+    // Scenario: an instrumentation or the host records a URL on a span event.
+    const untouched = { 'url.full': 'https://host/p', note: 'a?b' }
+    const events: { attributes?: Attributes }[] = [
+      {
+        attributes: {
+          'url.query': 'token=1',
+          'url.fragment': 'access_token=1',
+          'url.full': 'https://u:pw@host/p?t=1',
+          note: 'kept'
+        }
+      },
+      { attributes: untouched },
+      {}
+    ]
+    createUrlQueryRedactor().onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
+    expect(events[0]?.attributes).toEqual({
+      'url.query': '[redacted]',
+      'url.fragment': '[redacted]',
+      'url.full': 'https://REDACTED:REDACTED@host/p',
+      note: 'kept'
+    })
+    expect(events[1]?.attributes).toBe(untouched)
+    expect(events[2]).toEqual({})
+  })
+
+  it('removes every event when one of them cannot be redacted', () => {
+    // Scenario: an event that refuses to be read must not be exported as it was recorded.
+    const events = [
+      {
+        get attributes(): Attributes {
+          throw new Error('refused')
+        }
+      }
+    ]
+    createUrlQueryRedactor().onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
+    expect(events).toHaveLength(0)
+  })
+
+  it('does not throw when the events cannot be removed either', () => {
+    // Scenario: what fails inside the redaction must not reach the caller of `Span.end()`.
+    const span = Object.assign(fakeSpan({}), { events: undefined })
+    expect(() => createUrlQueryRedactor().onEnding?.(span as never)).not.toThrow()
   })
 
   it('has inert start and end hooks and resolving shutdown and flush', async () => {

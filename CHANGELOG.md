@@ -10,6 +10,24 @@ heading here.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-13
+
+### Security
+
+- The user info and the fragment of a URL are no longer exported or read back. In `url.full`, `http.url`
+  and `http.target` any `user:password@` is written as `REDACTED:REDACTED@`, the fragment is cut with
+  the query, and `url.fragment` reads `[redacted]`. A password that holds a `?` or a `#` drops
+  everything after the `@`; one that holds an unencoded `/` or `\` is not recognised.
+- The URL rules also apply to the attributes of span events, at export. An event that cannot be
+  redacted is removed with the other events of its span.
+- A Redis statement is recognised when `db.system` or `db.system.name` is `redis` in any ASCII case,
+  and a statement on an event follows the declaration of its event or of its span.
+
+### Apply to a derived backend
+
+- Nothing to change in code. A dashboard or an alert that relies on user info or a fragment in a URL
+  attribute no longer finds it. `unsafe.disableUrlRedaction` keeps the values as recorded at export.
+
 ## [1.1.1] - 2026-12-13
 
 ### Added
@@ -846,6 +864,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.2]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.2
 [1.1.1]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.1
 [1.1.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.0
 [1.0.20]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.20

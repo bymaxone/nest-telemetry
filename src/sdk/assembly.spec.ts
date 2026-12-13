@@ -451,7 +451,7 @@ describe('warnAboutUnsafeOptions', () => {
     warnAboutUnsafeOptions(options({ disableUrlRedaction: true }))
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
-      'URL redaction is disabled: url.query, url.full, http.url and http.target are exported as recorded.',
+      'URL redaction is disabled: url.query, url.fragment, url.full, http.url and http.target are exported as recorded.',
       { type: 'SecurityWarning', code: 'BYMAX_TELEMETRY_UNSAFE_REDACTION_DISABLED', detail: '' }
     )
   })

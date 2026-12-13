@@ -29,7 +29,7 @@ import {
   toIsoString,
   NO_ARGUMENTS
 } from './primordials'
-import { redactReadAttribute } from './read-redaction'
+import { declaresRedis, redactReadAttribute } from './read-redaction'
 import type { SpanEventView, SpanStatus, SpanView, TraceSummary, TraceView } from './trace-types'
 
 type Dict = Readonly<Record<string, unknown>>
@@ -206,9 +206,14 @@ function readEntries(list: unknown): [string, string, boolean][] {
  *
  * @param list - The OTLP attribute list.
  * @param options - The resolved options.
+ * @param inRedis - True when what holds this list declares Redis.
  * @returns The attributes as strings.
  */
-function readAttributes(list: unknown, options: ResolvedAdminOptions): Record<string, string> {
+function readAttributes(
+  list: unknown,
+  options: ResolvedAdminOptions,
+  inRedis?: boolean
+): Record<string, string> {
   // The redaction context is every attribute of the span: the cap bounds what is returned, and a
   // statement kept while its `db.system` was cut must still be recognised as a Redis payload.
   const every = readEntries(list)
@@ -218,7 +223,10 @@ function readAttributes(list: unknown, options: ResolvedAdminOptions): Record<st
       .slice(0, options.maxAttributes)
       .map(([key, value, isText]) => [
         key,
-        redactReadAttribute(key, value, all, isText).slice(0, options.maxAttributeValueChars)
+        redactReadAttribute(key, value, all, isText, inRedis).slice(
+          0,
+          options.maxAttributeValueChars
+        )
       ])
   )
 }
@@ -335,6 +343,10 @@ function compareSpans(left: RawSpan, right: RawSpan): number {
  */
 function readEvents(raw: RawSpan, origin: bigint, options: ResolvedAdminOptions): SpanEventView[] {
   const events: SpanEventView[] = []
+  const spanEntries = readEntries(own(raw.dict, 'attributes'))
+  const inRedis = declaresRedis(
+    fromEntries(spanEntries.map(([key, value]): [string, string] => [key, value]))
+  )
   for (const event of asList(own(raw.dict, 'events')).map(asDict)) {
     if (events.length >= options.maxEvents) break
     const name = own(event, 'name')
@@ -344,7 +356,7 @@ function readEvents(raw: RawSpan, origin: bigint, options: ResolvedAdminOptions)
     events.push({
       name,
       offsetMs: millis(time - origin),
-      attributes: readAttributes(own(event, 'attributes'), options)
+      attributes: readAttributes(own(event, 'attributes'), options, inRedis)
     })
   }
   return events

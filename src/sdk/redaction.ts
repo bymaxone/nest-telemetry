@@ -11,15 +11,16 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
 import { NativeSet } from './primordials'
+import { redactUrlTarget } from './url-target'
 
 /** Marker a redacted query string is replaced with: it shows a query was present, not what it held. */
 export const REDACTED_QUERY_VALUE = '[redacted]'
 
-/** The attribute carrying the raw query string of a server span. */
-const URL_QUERY_ATTRIBUTE = 'url.query'
+/** The attributes that hold nothing but a query or a fragment. */
+const MARKED_URL_ATTRIBUTES = ['url.query', 'url.fragment'] as const
 
 /**
- * Attributes that carry a whole request target, query included. The stable conventions record
+ * Attributes that carry a whole request target, user info, query and fragment included. The stable conventions record
  * `url.full`; the legacy `http.url` and `http.target` appear when a host opts into them.
  */
 export const TARGET_ATTRIBUTES = ['url.full', 'http.url', 'http.target'] as const
@@ -76,23 +77,59 @@ export function buildRedactedQueryParams(extra: readonly string[]): string[] {
   return [...new NativeSet([...DEFAULT_REDACTED_QUERY_PARAMS, ...extra])]
 }
 
+/** The writes that redact the URL attributes among `attributes`; none when there is nothing to do. */
+function urlRedactions(attributes: Attributes): [string, string][] {
+  const writes: [string, string][] = []
+  for (const key of MARKED_URL_ATTRIBUTES) {
+    if (key in attributes) writes.push([key, REDACTED_QUERY_VALUE])
+  }
+  for (const key of TARGET_ATTRIBUTES) {
+    const target = attributes[key]
+    if (typeof target !== 'string') continue
+    const redacted = redactUrlTarget(target)
+    if (redacted !== target) writes.push([key, redacted])
+  }
+  return writes
+}
+
 /**
- * Strips the request query out of a span's URL attributes.
+ * Redacts the URL attributes of a span.
  *
- * `url.query` is replaced wholesale by {@link REDACTED_QUERY_VALUE}, and the query is cut from every
- * attribute that carries a whole target, keeping the path. The whole query goes rather than named
- * parameters, because the library cannot enumerate every secret parameter name a host will invent.
+ * `url.query` and `url.fragment` are replaced wholesale by {@link REDACTED_QUERY_VALUE}, and every
+ * attribute that carries a whole target loses its user info, query and fragment, keeping the path.
+ * The whole query goes rather than named parameters, because the library cannot enumerate every
+ * secret parameter name a host will invent.
  *
  * @param span - The mutable span, read for its URL attributes and written through `setAttribute`.
  */
 export function redactSpanUrlQuery(span: MutableSpanAttributes): void {
-  if (URL_QUERY_ATTRIBUTE in span.attributes) {
-    span.setAttribute(URL_QUERY_ATTRIBUTE, REDACTED_QUERY_VALUE)
-  }
-  for (const key of TARGET_ATTRIBUTES) {
-    const target = span.attributes[key]
-    if (typeof target === 'string' && target.includes('?')) {
-      span.setAttribute(key, target.slice(0, target.indexOf('?')))
+  for (const [key, value] of urlRedactions(span.attributes)) span.setAttribute(key, value)
+}
+
+/** The events of a span as the ending hook receives them. */
+type EndingEvents = Parameters<NonNullable<SpanProcessor['onEnding']>>[0]['events']
+
+/**
+ * Applies the same redaction to the attributes of every event. A new object takes the place of one
+ * that changes. When that fails, every event is removed, and nothing reaches the caller of
+ * `Span.end()`.
+ */
+function redactEventUrls(events: EndingEvents): void {
+  try {
+    for (const event of events) {
+      const held = event.attributes
+      if (held === undefined) continue
+      const writes = urlRedactions(held)
+      if (writes.length === 0) continue
+      const next: Attributes = { ...held }
+      for (const [key, value] of writes) next[key] = value
+      event.attributes = next
+    }
+  } catch {
+    try {
+      events.length = 0
+    } catch {
+      // Nothing more can be removed, and the host must not see the failure.
     }
   }
 }
@@ -100,13 +137,15 @@ export function redactSpanUrlQuery(span: MutableSpanAttributes): void {
 /**
  * Creates the span processor that redacts every span as it ends, whichever instrumentation made it.
  *
- * @returns A span processor whose only effect is {@link redactSpanUrlQuery}.
+ * @returns A span processor whose only effect is {@link redactSpanUrlQuery}, on the span and on the
+ *   attributes of its events.
  */
 export function createUrlQueryRedactor(): SpanProcessor {
   return {
     onStart: () => undefined,
     onEnding: (span): void => {
       redactSpanUrlQuery(span)
+      redactEventUrls(span.events)
     },
     onEnd: () => undefined,
     shutdown: resolvedPromise,

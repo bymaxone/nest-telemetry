@@ -402,7 +402,7 @@ export function warnAboutUnsafeOptions(options: {
   const unsafe = options.unsafe
   if (unsafe?.disableUrlRedaction === true) {
     emitWarning(
-      'URL redaction is disabled: url.query, url.full, http.url and http.target are exported as recorded.',
+      'URL redaction is disabled: url.query, url.fragment, url.full, http.url and http.target are exported as recorded.',
       WARNING_OPTIONS
     )
   }

@@ -156,3 +156,31 @@ describe('read-back redaction', () => {
     expect(redactReadAttribute('db.statement', 'JSON.SET k $ v', redis)).toBe('JSON.SET')
   })
 })
+
+describe('the Redis system, whatever its case', () => {
+  it.each(['Redis', 'REDIS', 'rEdIs'])('reduces a statement of %s', (system) => {
+    // Scenario: another producer writes the system name in another case.
+    for (const key of ['db.system', 'db.system.name']) {
+      expect(redactReadAttribute('db.statement', 'SET k secret', { [key]: system })).toBe('SET')
+    }
+  })
+
+  it.each(['redis2', ' redis', 'valkey'])('leaves a statement of %j', (system) => {
+    // Scenario: only the word itself names Redis.
+    expect(redactReadAttribute('db.statement', 'SET k v', { 'db.system': system })).toBe('SET k v')
+  })
+
+  it('reduces a statement when what surrounds it says Redis', () => {
+    // Scenario: an event carries a statement and its span says which system it is.
+    expect(redactReadAttribute('db.statement', 'SET k secret', {}, true, true)).toBe('SET')
+    expect(
+      redactReadAttribute('db.statement', 'SET k secret', { 'db.system': 'mysql' }, true, true)
+    ).toBe('SET')
+    expect(redactReadAttribute('db.statement', 'SET k secret', {}, false, true)).toBe('[redacted]')
+  })
+
+  it('replaces url.fragment whole', () => {
+    // Scenario: a fragment recorded on its own is not returned.
+    expect(redactReadAttribute('url.fragment', 'access_token=1', {})).toBe('[redacted]')
+  })
+})
