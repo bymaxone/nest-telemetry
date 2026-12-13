@@ -134,8 +134,8 @@ describe('createUrlQueryRedactor', () => {
   it('redacts the span when it ends', () => {
     // Scenario: the processor's onEnding hook receives the mutable span and redacts it before
     // any exporting processor sees it.
-    const span = Object.assign(fakeSpan({ 'url.query': 'a=1' }), { events: [] })
-    createUrlQueryRedactor().onEnding?.(span as never)
+    const span = Object.assign(fakeSpan({ 'url.query': 'a=1' }), { events: [], links: [] })
+    createUrlQueryRedactor({}).onEnding?.(span as never)
     expect(span.writes).toEqual([['url.query', '[redacted]']])
   })
 
@@ -154,7 +154,7 @@ describe('createUrlQueryRedactor', () => {
       { attributes: untouched },
       {}
     ]
-    createUrlQueryRedactor().onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
+    createUrlQueryRedactor({}).onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
     expect(events[0]?.attributes).toEqual({
       'url.query': '[redacted]',
       'url.fragment': '[redacted]',
@@ -174,23 +174,150 @@ describe('createUrlQueryRedactor', () => {
         }
       }
     ]
-    createUrlQueryRedactor().onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
+    createUrlQueryRedactor({}).onEnding?.(Object.assign(fakeSpan({}), { events }) as never)
     expect(events).toHaveLength(0)
   })
 
   it('does not throw when the events cannot be removed either', () => {
     // Scenario: what fails inside the redaction must not reach the caller of `Span.end()`.
     const span = Object.assign(fakeSpan({}), { events: undefined })
-    expect(() => createUrlQueryRedactor().onEnding?.(span as never)).not.toThrow()
+    expect(() => createUrlQueryRedactor({}).onEnding?.(span as never)).not.toThrow()
   })
 
   it('has inert start and end hooks and resolving shutdown and flush', async () => {
     // Scenario: the rest of the span-processor contract is satisfied without side effects.
-    const processor = createUrlQueryRedactor()
+    const processor = createUrlQueryRedactor({})
     expect(processor.onStart(undefined as never, undefined as never)).toBeUndefined()
     expect(processor.onEnd(undefined as never)).toBeUndefined()
     await expect(processor.shutdown()).resolves.toBeUndefined()
     await expect(processor.forceFlush()).resolves.toBeUndefined()
+  })
+})
+
+/** Ends a span that holds the given attributes, events and links, and returns it. */
+function end(
+  attributes: Attributes,
+  events: { attributes?: Attributes }[] = [],
+  links: { attributes?: Attributes }[] = [],
+  unsafe: Parameters<typeof createUrlQueryRedactor>[0] = {}
+): ReturnType<typeof fakeSpan> {
+  const span = fakeSpan(attributes)
+  createUrlQueryRedactor(unsafe).onEnding?.(Object.assign(span, { events, links }) as never)
+  return span
+}
+
+describe('arrays in a URL attribute', () => {
+  it('redacts every string of an array and keeps the other elements', () => {
+    // Scenario: a producer records a URL attribute as an array, which must not skip the rule.
+    const span = end({ 'url.full': [`https://u:pw${AT}host/p?t=1`, null, '/ok'] })
+    expect(span.writes).toEqual([
+      ['url.full', [`https://REDACTED:REDACTED${AT}host/p`, null, '/ok']]
+    ])
+  })
+
+  it('writes nothing for an array with nothing to remove', () => {
+    // Scenario: an unchanged array is left as the instrumentation set it.
+    expect(end({ 'http.url': ['/a', '/b'] }).writes).toEqual([])
+  })
+})
+
+describe('link attributes', () => {
+  it('redacts the URL attributes of every link', () => {
+    // Scenario: a link is exported with its attributes, so they carry the same leak.
+    const links = [{ attributes: { 'url.original': '/a?token=1', note: 'a?b' } }, {}]
+    end({}, [], links)
+    expect(links).toEqual([{ attributes: { 'url.original': '/a', note: 'a?b' } }, {}])
+  })
+
+  it('removes every link when one of them cannot be redacted', () => {
+    // Scenario: a link that refuses to be read must not be exported as it was recorded.
+    const links = [
+      {
+        get attributes(): Attributes {
+          throw new Error('refused')
+        }
+      }
+    ]
+    end({}, [], links)
+    expect(links).toHaveLength(0)
+  })
+})
+
+describe('a Redis statement on an event or a link', () => {
+  it.each(['db.system', 'db.system.name'])(
+    'keeps the command name when the span declares Redis in %s',
+    (key) => {
+      // Scenario: an event of a Redis span records the statement with its arguments.
+      const events = [{ attributes: { 'db.statement': 'SET session:1 secret' } }]
+      const links = [{ attributes: { 'db.query.text': ' GET session:1' } }]
+      end({ [key]: 'Redis' }, events, links)
+      expect(events[0]?.attributes).toEqual({ 'db.statement': 'SET' })
+      expect(links[0]?.attributes).toEqual({ 'db.query.text': 'GET' })
+    }
+  )
+
+  it('follows the declaration of the event itself', () => {
+    // Scenario: the span declares nothing and the event declares Redis.
+    const events = [
+      { attributes: { 'db.system': 'redis', 'db.query.text': ['AUTH pw', '"pw" x', 7] as never } }
+    ]
+    end({}, events)
+    expect(events[0]?.attributes).toEqual({
+      'db.system': 'redis',
+      'db.query.text': ['AUTH', '[redacted]', 7]
+    })
+  })
+
+  it('leaves the statement of another database', () => {
+    // Scenario: only Redis statements are cut; SQL is the instrumentation's to redact.
+    const events = [{ attributes: { 'db.statement': 'SELECT 1' } }]
+    end({ 'db.system': 'postgresql' }, events)
+    expect(events[0]?.attributes).toEqual({ 'db.statement': 'SELECT 1' })
+  })
+
+  it('keeps the arguments when the host switched Redis redaction off', () => {
+    // Scenario: the unsafe flag covers events as it covers the serializer; URLs stay redacted.
+    const events = [{ attributes: { 'db.statement': 'SET k v', 'url.query': 'a=1' } }]
+    end({ 'db.system': 'redis' }, events, [], { disableRedisArgumentRedaction: true })
+    expect(events[0]?.attributes).toEqual({ 'db.statement': 'SET k v', 'url.query': '[redacted]' })
+  })
+
+  it('still cuts the statement when the host switched URL redaction off', () => {
+    // Scenario: one unsafe flag must not switch off the other redaction.
+    const events = [{ attributes: { 'db.statement': 'SET k v', 'url.query': 'a=1' } }]
+    const span = end({ 'db.system': 'redis', 'url.query': 'a=1' }, events, [], {
+      disableUrlRedaction: true
+    })
+    expect(events[0]?.attributes).toEqual({ 'db.statement': 'SET', 'url.query': 'a=1' })
+    expect(span.writes).toEqual([])
+  })
+})
+
+describe('span attributes that cannot be redacted', () => {
+  it('removes every URL attribute and nothing else, without throwing', () => {
+    // Scenario: a failing write must not leave a secret to be exported or reach `Span.end()`.
+    const attributes: Attributes = {
+      'url.full': '/a?t=1',
+      'url.query': 't=1',
+      'url.path': '/a',
+      note: 'kept'
+    }
+    const span = {
+      attributes,
+      events: [],
+      links: [],
+      setAttribute: (): never => {
+        throw new Error('refused')
+      }
+    }
+    expect(() => createUrlQueryRedactor({}).onEnding?.(span as never)).not.toThrow()
+    expect(attributes).toEqual({ note: 'kept' })
+  })
+
+  it('does not throw when the attributes cannot be removed either', () => {
+    // Scenario: what fails inside the redaction must not reach the caller of `Span.end()`.
+    const span = { attributes: undefined, events: [], links: [] }
+    expect(() => createUrlQueryRedactor({}).onEnding?.(span as never)).not.toThrow()
   })
 })
 

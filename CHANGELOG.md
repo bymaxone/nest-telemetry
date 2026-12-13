@@ -10,6 +10,27 @@ heading here.
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-13
+
+### Security
+
+- An ASCII tab, line feed or carriage return inside a URL no longer hides its user info: they are
+  removed from a URL attribute before it is matched, as a URL parser removes them.
+- `url.path` and `url.original` are redacted like `url.full`, at export and on read.
+- At export, a URL attribute that holds an array has every string in it redacted, and the attributes
+  of span links are redacted like those of span events.
+- At export, a Redis statement in the attributes of an event or a link keeps only its command name.
+  `unsafe.disableRedisArgumentRedaction` keeps it as recorded.
+- A span whose URL attributes cannot be rewritten has them removed.
+
+A URL cut before its `@`, for example by a small `attributeValueLengthLimit`, is not recognised as
+holding user info: nothing tells it from a host and a port.
+
+### Apply to a derived backend
+
+- Nothing to change in code. `url.path` and `url.original` lose a query or a fragment they held, and a
+  statement on an event or link of a Redis span loses its arguments.
+
 ## [1.1.2] - 2026-12-13
 
 ### Security
@@ -864,6 +885,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.3]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.3
 [1.1.2]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.2
 [1.1.1]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.1
 [1.1.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.0

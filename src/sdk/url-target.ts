@@ -21,6 +21,9 @@ const CREDENTIALS_MARKER = 'REDACTED:REDACTED@'
 const WITH_USER_INFO =
   /^([^!-~]*(?:(?:https?|wss?|ftp):[/\\]*|[a-z][a-z\d+.-]*:[/\\]+|[/\\]{2,}))([^/\\]*)@([\s\S]*)/i
 
+/** What a URL parser drops from a URL before reading it: ASCII tab, line feed and carriage return. */
+const TAB_AND_NEWLINE = /[\t\n\r]/g
+
 /** The first character of a query or of a fragment. */
 const QUERY_OR_FRAGMENT = /[?#]/
 
@@ -38,6 +41,10 @@ function maskUserInfo(_match: string, start: string, userInfo: string, rest: str
 /**
  * Removes the user info, the query and the fragment from a request target.
  *
+ * Every ASCII tab, line feed and carriage return is removed first, as a URL parser removes them, so
+ * none hides a scheme. A value cut before the `@` of its user info is not recognised: nothing tells
+ * it from a host and a port.
+ *
  * The user info is searched for up to the first slash or backslash, past any `?` and `#`, because a
  * password may hold one unencoded. A password that holds an unencoded slash or backslash is not
  * recognised.
@@ -46,5 +53,8 @@ function maskUserInfo(_match: string, start: string, userInfo: string, rest: str
  * @returns The target without them.
  */
 export function redactUrlTarget(target: string): string {
-  return target.replace(WITH_USER_INFO, maskUserInfo).replace(FROM_QUERY_OR_FRAGMENT, '')
+  return target
+    .replace(TAB_AND_NEWLINE, '')
+    .replace(WITH_USER_INFO, maskUserInfo)
+    .replace(FROM_QUERY_OR_FRAGMENT, '')
 }

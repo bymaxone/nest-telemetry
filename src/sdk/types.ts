@@ -27,12 +27,15 @@ export interface TelemetryOptionError extends Error {
  */
 export interface UnsafeOptions {
   /**
-   * Keeps the URL attributes of spans and of their events as the instrumentations set them.
-   * Only the span-end redaction is switched off: the credential-parameter redaction on outgoing
-   * request URLs stays on.
+   * Keeps the URL attributes of spans, of their events and of their links as the instrumentations
+   * set them. Only the span-end redaction is switched off: the credential-parameter redaction on
+   * outgoing request URLs stays on.
    */
   readonly disableUrlRedaction?: true
-  /** Keeps Redis command arguments in `db.query.text`, including `EVAL` and `EVALSHA` payloads. */
+  /**
+   * Keeps Redis command arguments, `EVAL` and `EVALSHA` payloads included, in `db.query.text` and
+   * in the statements of events and links.
+   */
   readonly disableRedisArgumentRedaction?: true
   /**
    * Keeps `process.command_args`, `process.command_line` and `process.command` in the exported

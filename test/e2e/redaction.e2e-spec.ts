@@ -103,6 +103,73 @@ describe('span redaction through the real SDK', () => {
     )
   })
 
+  it('exports no secret from arrays, links or the Redis statement of an event', async () => {
+    // Scenario: the places a value can sit besides a string attribute of the span, through the
+    // real SDK, with the URL opt-out off and then on: the Redis rule has its own switch.
+    for (const unsafe of [{}, { disableUrlRedaction: true as const }]) {
+      started = await startTelemetry({ env: {}, unsafe })
+      const tracer = trace.getTracer('e2e')
+      const linked = tracer.startSpan('linked')
+      const span = tracer.startSpan('redis', {
+        attributes: { 'db.system.name': 'redis' },
+        links: [
+          {
+            context: linked.spanContext(),
+            attributes: { 'db.query.text': `GET ${SECRET}`, 'db.system.name': 'redis' }
+          }
+        ]
+      })
+      span.addEvent('command', { 'db.statement': `SET session ${SECRET}` })
+      span.addEvent('unreadable command', { 'db.statement': `"${SECRET}"` })
+      span.end()
+      await started.shutdown()
+      trace.disable()
+      context.disable()
+      propagation.disable()
+      allowRestart()
+    }
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('array', {
+      attributes: {
+        'url.full': [`/a?token=${SECRET}`],
+        'url.path': `/b?token=${SECRET}`,
+        'http.url': ['/health'],
+        'url.original': ['/c#part', null]
+      }
+    })
+    span.addLink({
+      context: span.spanContext(),
+      attributes: { 'url.original': `https://u:${SECRET}${AT}host/c` }
+    })
+    span.end()
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+    expect(collector.bodies.join('\n')).toContain(`https://REDACTED:REDACTED${AT}host/c`)
+  })
+
+  it('removes the URL attributes of a span that refuses to be rewritten', async () => {
+    // Scenario: code in the process made a URL attribute refuse writes, so it cannot be redacted
+    // and must not be exported as it was recorded.
+    started = await startTelemetry({ env: {} })
+    const span = trace.getTracer('e2e').startSpan('read-only')
+    const { attributes } = span as unknown as { attributes: object }
+    Object.defineProperty(attributes, 'url.full', {
+      get: (): string => `https://api.example.test/reset?token=${SECRET}`,
+      set: (): never => {
+        throw new Error('refused')
+      },
+      enumerable: true,
+      configurable: true
+    })
+
+    expect(() => span.end()).not.toThrow()
+    await started.shutdown()
+    expect(collector.bodies.join('\n')).toContain('read-only')
+    expect(collector.bodies.join('\n')).not.toContain(SECRET)
+  })
+
   it.each([
     ['removes the events', false],
     ['still ends the span when the events cannot be removed', true]

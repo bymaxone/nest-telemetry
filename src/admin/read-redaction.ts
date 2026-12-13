@@ -8,13 +8,20 @@
  */
 
 import { NativeSet } from '../sdk/primordials'
+import { STATEMENT_KEYS, declaresRedis, redisCommandName } from '../sdk/redis-statement'
 import { redactUrlTarget } from '../sdk/url-target'
 
 /** Marker a redacted query string is replaced with; equal to the write side's. */
 export const REDACTED = '[redacted]'
 
 /** Attributes that carry a whole request target; equal to the write side's list. */
-export const TARGET_KEYS = ['url.full', 'http.url', 'http.target'] as const
+export const TARGET_KEYS = [
+  'url.full',
+  'http.url',
+  'http.target',
+  'url.path',
+  'url.original'
+] as const
 
 const CLIENT_ADDRESS_KEYS = new NativeSet([
   'client.address',
@@ -23,11 +30,6 @@ const CLIENT_ADDRESS_KEYS = new NativeSet([
   'net.peer.ip',
   'source.address'
 ])
-
-const STATEMENT_KEYS = new NativeSet(['db.statement', 'db.query.text'])
-
-/** A Redis command name, such as `SET` or `JSON.SET`. */
-const COMMAND_NAME = /^[A-Za-z][\w.-]*$/
 
 /** Characters an address or a name is written with, and the zone of an IPv6 address. */
 const TOKEN = /[\w.:]+(?:%[\w.-]+)?/g
@@ -66,18 +68,6 @@ export function maskClientAddress(value: string): string {
 }
 
 /**
- * Tells whether a set of attributes declares Redis as its database system.
- *
- * @param all - String attributes by name.
- * @returns True when `db.system` or `db.system.name` is Redis, in any case.
- */
-export function declaresRedis(all: Readonly<Record<string, string>>): boolean {
-  return (
-    all['db.system']?.toLowerCase() === 'redis' || all['db.system.name']?.toLowerCase() === 'redis'
-  )
-}
-
-/**
  * Redacts one attribute value for a read.
  *
  * @param key - The attribute name.
@@ -103,6 +93,5 @@ export function redactReadAttribute(
   if (isTarget) return redactUrlTarget(value)
   if (isAddress) return maskClientAddress(value)
   if (!isRedisStatement) return value
-  const command = value.trim().replace(/\s[\s\S]*/, '')
-  return command === '' || COMMAND_NAME.test(command) ? command : REDACTED
+  return redisCommandName(value) ?? REDACTED
 }
