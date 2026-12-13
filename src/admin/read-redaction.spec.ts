@@ -136,6 +136,17 @@ describe('read-back redaction', () => {
     expect(redactReadAttribute('db.statement', 'PING', redis)).toBe('PING')
   })
 
+  it('masks an IPv4 address written with a zone and drops the zone', () => {
+    // Scenario: with the zone left in the way, the address would be returned whole.
+    expect(maskClientAddress('192.168.1.5%eth0')).toBe('192.168.1.x')
+    expect(maskClientAddress('peer 10.0.0.7%en0 down')).toBe('peer 10.0.0.x down')
+  })
+
+  it('keeps the text after a percent sign where there is no address', () => {
+    // Scenario: only the zone of a masked address is dropped.
+    expect(maskClientAddress('host%eth0')).toBe('host%eth0')
+  })
+
   it('redacts a redis statement whose first word is not a command name', () => {
     // Scenario: a producer wrote no command name first: JSON text, or a colon-joined command.
     const redis = { 'db.system': 'redis' }

@@ -129,6 +129,8 @@ describe('TraceQueryService.listServices', () => {
     expect(url.pathname).toBe('/api/v2/search/tag/resource.service.name/values')
     expect(url.searchParams.get('q')).toBe('{ resource.service.namespace="shop" }')
     expect(url.searchParams.get('limit')).toBe('200')
+    expect(url.searchParams.get('start')).toBe('0')
+    expect(url.searchParams.get('end')).toBe('1')
   })
 
   it('checks a selected service.name against listed data, never in the store query', async () => {

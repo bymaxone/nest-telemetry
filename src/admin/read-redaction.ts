@@ -30,7 +30,7 @@ const COMMAND_NAME = /^[A-Za-z][\w.-]*$/
 
 /** Characters an address or a name is written with, and the zone of an IPv6 address. */
 const TOKEN = /[\w.:]+(?:%[\w.-]+)?/g
-const ZONE = /%.*$/
+const ZONE = /%.*/
 /** A dotted quad and its port; `host1.2.3.4` and a longer dotted number are left alone. */
 const IPV4 = /(?<![\w.])(\d{1,3}(?:\.\d{1,3}){2})\.\d{1,3}(?::\d+)?(?!\w|\.\d)/g
 /** Two hex groups in a row, each closed by a colon: what an IPv6 address has and a host does not. */

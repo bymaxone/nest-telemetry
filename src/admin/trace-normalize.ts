@@ -26,7 +26,8 @@ import {
   bufferFrom,
   isSafeInteger,
   toBigInt,
-  toIsoString
+  toIsoString,
+  NO_ARGUMENTS
 } from './primordials'
 import { redactReadAttribute } from './read-redaction'
 import type { SpanEventView, SpanStatus, SpanView, TraceSummary, TraceView } from './trace-types'
@@ -116,7 +117,7 @@ function millis(difference: bigint): number {
  * @returns The ISO 8601 instant, to the millisecond.
  */
 function instant(time: bigint): string {
-  return apply(toIsoString, new NativeDate(toNumber(time / 1_000_000n)), [])
+  return apply(toIsoString, new NativeDate(toNumber(time / 1_000_000n)), NO_ARGUMENTS)
 }
 
 /**

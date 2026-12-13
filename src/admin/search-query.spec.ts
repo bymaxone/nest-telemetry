@@ -56,6 +56,15 @@ describe('parseSearchQuery', () => {
     )
   })
 
+  it('keeps the service condition beside a name when there is no status', () => {
+    // Scenario: a search by service and name must not widen to every service.
+    const parsed = parseSearchQuery({ ...base, service: 'api', name: 'GET /x' }, options)
+    expect(parsed.filter).toBe(
+      '{ resource.service.namespace="shop" && resource.service.name="api" } && ' +
+        '{ resource.service.namespace="shop" && nestedSetParent<0 && name=~".*GET /x.*" }'
+    )
+  })
+
   it('emits an empty filter when there is no selector and no condition, and a default limit', () => {
     // Scenario: a bare range is valid; the default limit is 20.
     const parsed = parseSearchQuery(base, resolveAdminOptions({}))

@@ -66,3 +66,6 @@ export const NativeDate = Date
 
 /** `Date.prototype.toISOString`, called through `apply`. */
 export const toIsoString = Date.prototype.toISOString
+
+/** The argument list of a call that takes none, typed so that nothing can be put in it. */
+export const NO_ARGUMENTS: [] = []
