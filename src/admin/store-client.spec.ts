@@ -163,6 +163,16 @@ describe('StoreClient', () => {
     expect(getReader).not.toHaveBeenCalled()
   })
 
+  it('cancels the body of a response declared above the cap', async () => {
+    // Scenario: an unread body left open would hold the connection until the timeout.
+    const cancel = jest.fn()
+    const body = new ReadableStream<Uint8Array>({ cancel })
+    const response = new Response(body, { headers: { 'content-length': '41' } })
+    const error = await rejection(capped(response, 40).getText('/x', {}, {}))
+    expect(error.code).toBe('telemetry.store_unavailable')
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
   it('stops a streamed body at the cap even when it declares no length', async () => {
     // Scenario: a chunked body is counted as it arrives and the stream is cancelled.
     let cancelled = false

@@ -35,7 +35,10 @@ class StoreResponseError extends Error {}
 /** Reads a response body, counting bytes as they arrive and cancelling at the cap. */
 async function readCapped(response: Response, maxBytes: number): Promise<string> {
   const declared = toNumber(response.headers.get('content-length'))
-  if (isFiniteNumber(declared) && declared > maxBytes) throw new StoreResponseError()
+  if (isFiniteNumber(declared) && declared > maxBytes) {
+    await response.body?.cancel()
+    throw new StoreResponseError()
+  }
   if (response.body === null) return ''
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []

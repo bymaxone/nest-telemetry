@@ -64,6 +64,12 @@ const EXEMPT: readonly Exemption[] = [
   },
   {
     file: 'admin/store-client.ts',
+    text: 'await response.body?.cancel()',
+    reason:
+      'Releases the unread body of an answer declared above the byte cap, just before the read is refused; no verdict depends on it.'
+  },
+  {
+    file: 'admin/store-client.ts',
     text: 'await reader.cancel()',
     reason:
       'Releases the stream once the byte cap is crossed, just before the read is refused; no verdict depends on it.'

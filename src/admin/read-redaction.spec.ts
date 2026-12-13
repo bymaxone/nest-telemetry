@@ -100,7 +100,7 @@ describe('read-back redaction', () => {
   })
 
   it.each(['1', 'a', '1:', '1.', '1.1.1.1', '1:1:1:', '1 ', '1::2 ', '[1:', '[x', 'a%', '1:%'])(
-    'masks a 64 KiB run of %j in linear time',
+    'masks a 64 KiB adversarial value of %j under 50 ms',
     (unit) => {
       // Scenario: an attribute comes from any producer; a pattern that backtracks would take
       // seconds here. The best of three leaves out the pauses of a loaded machine.

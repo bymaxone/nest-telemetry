@@ -66,7 +66,7 @@ export interface TraceSummary {
   readonly hasError: boolean | null
 }
 
-/** What `describeConfig` reports: every bound, and nothing secret. */
+/** What `describeConfig` reports: the configured bounds, and nothing secret. */
 export interface AdminConfigView {
   readonly isStoreConfigured: boolean
   /** True when a store is configured and answered its readiness probe. */

@@ -1,11 +1,11 @@
 /**
- * @fileoverview Validates a search and builds the one span filter the store is asked for.
+ * @fileoverview Validates a search and builds the span filters the store is asked for.
  * @layer admin
  *
- * A caller never supplies TraceQL. Each accepted field becomes one condition on a single span
- * filter together with the host's selector, so a trace matches only when ONE span satisfies the
- * scope and the caller's conditions; two filters joined by an AND would match one in-scope span
- * and another span that satisfies the caller, and leak the second.
+ * A caller never supplies TraceQL. The service and the status are conditions of one span filter, and
+ * a name is a condition on the root span, which is a filter of its own. Every filter carries the
+ * host's selector, so each span that satisfies a condition is in scope; a filter without it, joined
+ * by an AND, would be answered by a span outside the scope and leak it.
  */
 import { NativeSet, entries, isArray, isInteger, keys } from '../sdk/primordials'
 import { hasControlCharacter, type ResolvedAdminOptions } from './admin-options'
@@ -21,7 +21,7 @@ export interface SearchTracesQuery {
   readonly to: number
   /** Service name of the span. */
   readonly service?: string
-  /** Text the span name contains. */
+  /** Text the root span name contains. */
   readonly name?: string
   /** Only `error` exists. */
   readonly status?: 'error'
@@ -178,8 +178,52 @@ function readDurations(
   return { minDurationMs, maxDurationMs }
 }
 
+/** One span filter over the given conditions. */
+function spanFilter(conditions: string[]): string {
+  return conditions.length === 0 ? '{ }' : `{ ${joinConditions(conditions)} }`
+}
+
 /**
- * Validates a search against the options and builds its span filter.
+ * Builds the TraceQL query of a search.
+ *
+ * The service and the status apply to one span, and the name to the root span, which is a span
+ * filter of its own. Every span filter carries the selector, so the root must be in scope too:
+ * the store's `trace:rootName` would answer for a root outside it.
+ *
+ * @param input - What the caller asked for.
+ * @param options - The resolved options.
+ * @returns The query.
+ * @throws {TraceQueryException} `telemetry.invalid_query` or `telemetry.limit_exceeded`.
+ */
+function buildFilter(input: SearchTracesQuery, options: ResolvedAdminOptions): string {
+  const scope = (): string[] =>
+    entries(options.selector).map(
+      ([key, value]) => `resource.${key}="${escapeTraceQlString(value)}"`
+    )
+  const conditions = scope()
+  const root = scope()
+  let isNarrowed = false
+  if (input.service !== undefined) {
+    const service = readText('service', input.service, MAX_SERVICE_CHARS)
+    conditions.push(`resource.service.name="${escapeTraceQlString(service)}"`)
+    isNarrowed = true
+  }
+  if (input.name !== undefined) {
+    const name = readText('name', input.name, MAX_NAME_CHARS)
+    // Escaped literal, RE2: the store matches it in linear time and the text is length-bounded.
+    root.push('nestedSetParent<0', `name=~".*${escapeTraceQlString(escapeRegex(name))}.*"`)
+  }
+  if (input.status !== undefined) {
+    if (input.status !== 'error') throw invalid('status')
+    conditions.push('status=error')
+    isNarrowed = true
+  }
+  if (input.name === undefined) return spanFilter(conditions)
+  return isNarrowed ? `${spanFilter(conditions)} && ${spanFilter(root)}` : spanFilter(root)
+}
+
+/**
+ * Validates a search against the options and builds its query.
  *
  * @param input - What the caller asked for.
  * @param options - The resolved options.
@@ -199,22 +243,7 @@ export function parseSearchQuery(
   if (from >= to) throw invalid('to')
   if (to - from > options.maxWindowMs) throw exceeded('to')
 
-  const conditions = entries(options.selector).map(
-    ([key, value]) => `resource.${key}="${escapeTraceQlString(value)}"`
-  )
-  if (input.service !== undefined) {
-    const service = readText('service', input.service, MAX_SERVICE_CHARS)
-    conditions.push(`resource.service.name="${escapeTraceQlString(service)}"`)
-  }
-  if (input.name !== undefined) {
-    const name = readText('name', input.name, MAX_NAME_CHARS)
-    // Escaped literal, RE2: the store matches it in linear time and the text is length-bounded.
-    conditions.push(`name=~".*${escapeTraceQlString(escapeRegex(name))}.*"`)
-  }
-  if (input.status !== undefined) {
-    if (input.status !== 'error') throw invalid('status')
-    conditions.push('status=error')
-  }
+  const filter = buildFilter(input, options)
 
   const { minDurationMs, maxDurationMs } = readDurations(input, options)
 
@@ -223,7 +252,7 @@ export function parseSearchQuery(
   if (limit > options.maxLimit) throw exceeded('limit')
 
   return {
-    filter: conditions.length === 0 ? '{ }' : `{ ${joinConditions(conditions)} }`,
+    filter,
     startSeconds: floor(from / 1000),
     endSeconds: ceil(to / 1000),
     limit,

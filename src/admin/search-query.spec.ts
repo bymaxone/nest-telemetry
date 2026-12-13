@@ -1,5 +1,5 @@
 /**
- * @fileoverview Tests the validation of a search and the single span filter built from it.
+ * @fileoverview Tests the validation of a search and the span filters built from it.
  * @layer admin
  */
 import { resolveAdminOptions, type ResolvedAdminOptions } from './admin-options'
@@ -32,18 +32,28 @@ describe('escapeTraceQlString', () => {
 
 describe('parseSearchQuery', () => {
   it('builds ONE span filter with the selector and the caller conditions together', () => {
-    // Scenario: a spanset AND would match one in-scope span and another span with the caller's
-    // condition; a single filter keeps both conditions on the same span.
-    const parsed = parseSearchQuery(
-      { ...base, service: 'api', name: 'GET /x', status: 'error', limit: 5 },
-      options
-    )
+    // Scenario: a spanset AND without the selector would let an out-of-scope span answer a
+    // condition; a single filter keeps both on the same span.
+    const parsed = parseSearchQuery({ ...base, service: 'api', status: 'error', limit: 5 }, options)
     expect(parsed.filter).toBe(
-      '{ resource.service.namespace="shop" && resource.service.name="api" && name=~".*GET /x.*" && status=error }'
+      '{ resource.service.namespace="shop" && resource.service.name="api" && status=error }'
     )
     expect(parsed.limit).toBe(5)
     expect(parsed.startSeconds).toBe(1_700_000_000)
     expect(parsed.endSeconds).toBe(1_700_003_600)
+  })
+
+  it('asks for the name on the root span, apart from the service and status', () => {
+    // Scenario: the failing span is usually not the root, so only the name is tied to the root,
+    // and each span filter carries the selector.
+    const parsed = parseSearchQuery(
+      { ...base, service: 'api', name: 'GET /x', status: 'error' },
+      options
+    )
+    expect(parsed.filter).toBe(
+      '{ resource.service.namespace="shop" && resource.service.name="api" && status=error } && ' +
+        '{ resource.service.namespace="shop" && nestedSetParent<0 && name=~".*GET /x.*" }'
+    )
   })
 
   it('emits an empty filter when there is no selector and no condition, and a default limit', () => {
@@ -59,10 +69,11 @@ describe('parseSearchQuery', () => {
     (value) => {
       // Scenario: the injection characters stay inside the quotes, so the filter keeps its shape.
       const scope = '{ resource.service.namespace="shop" && '
+      const root = `${scope}nestedSetParent<0 && `
       const service = parseSearchQuery({ ...base, service: value }, options).filter
       expect(service).toBe(`${scope}resource.service.name="${escapeTraceQlString(value)}" }`)
       const { filter } = parseSearchQuery({ ...base, name: value }, options)
-      const literal = /^name=~"((?:[^"\\]|\\.)*)" \}$/.exec(filter.slice(scope.length))?.[1] ?? ''
+      const literal = /^name=~"((?:[^"\\]|\\.)*)" \}$/.exec(filter.slice(root.length))?.[1] ?? ''
       // Unquoting the literal gives the pattern the store compiles: it matches the value as text.
       const pattern = new RegExp(`^${literal.replace(/\\(.)/g, '$1')}$`)
       expect(pattern.test(`before ${value} after`)).toBe(true)
@@ -259,9 +270,9 @@ describe('name filter', () => {
     ['anchors and alternation', '^a|b$', String.raw`\\^a\\|b\\$`],
     ['a backslash', String.raw`a\d`, String.raw`a\\\\d`],
     ['a quote', 'a"b', String.raw`a\"b`]
-  ])('matches %s as literal text anywhere in the span name', (_label, name, written) => {
+  ])('matches %s as literal text anywhere in the root span name', (_label, name, written) => {
     // Scenario: the caller gives a substring; none of it may act as a regular expression.
     const parsed = parseSearchQuery({ from: 0, to: 1000, name }, resolveAdminOptions({}))
-    expect(parsed.filter).toBe(`{ name=~".*${written}.*" }`)
+    expect(parsed.filter).toBe(`{ nestedSetParent<0 && name=~".*${written}.*" }`)
   })
 })

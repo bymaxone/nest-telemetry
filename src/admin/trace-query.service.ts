@@ -120,7 +120,7 @@ export class TraceQueryService {
    * Reports the bounds and probes the store's readiness endpoint.
    *
    * @param signal - Aborting it cancels the probe.
-   * @returns Every bound in force and whether the store answers; never a throw for the store, and
+   * @returns The configured bounds in force and whether the store answers; never a throw for the store, and
    *   never the store address, the credential or a selector value.
    */
   async describeConfig(signal?: AbortSignal): Promise<AdminConfigView> {

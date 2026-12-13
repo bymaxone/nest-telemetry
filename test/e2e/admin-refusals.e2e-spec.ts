@@ -303,6 +303,18 @@ describe('query validation', () => {
     expect(filter).toContain(String.raw`name=~".*n\"\\} \\|\\| \\{.*"`)
   })
 
+  it('asks for a name on the root span, in a span filter of its own', async () => {
+    // Scenario: a name alone is one filter; beside a status the failing span may be any other.
+    calls.length = 0
+    await service().searchTraces({ from: NOW, to: NOW + 1000, name: 'pay' })
+    await service().searchTraces({ from: NOW, to: NOW + 1000, name: 'pay', status: 'error' })
+    const [alone, beside] = calls.map((call) => new URL(call).searchParams.get('q') ?? '')
+    expect(alone).toMatch(/^\{ [^{}]*nestedSetParent<0 && name=~"\.\*pay\.\*" \}$/)
+    expect(beside).toMatch(
+      /status=error \} && \{ [^{}]*nestedSetParent<0 && name=~"\.\*pay\.\*" \}$/
+    )
+  })
+
   it('lists services and refuses a list query with extra keys or the wrong shape', async () => {
     // Scenario: only from and to are accepted for a service list.
     expect(

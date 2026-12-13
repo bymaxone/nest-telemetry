@@ -131,6 +131,18 @@ check(
   hits.some((hit) => hit.traceId === traceId)
 )
 
+const named = async (name, extra = {}) => {
+  const window = { from: Date.now() - 3_600_000, to: Date.now() + 60_000, service: SERVICE }
+  const found = await service.searchTraces({ ...window, name, ...extra })
+  return found.some((hit) => hit.traceId === traceId)
+}
+check('part of the root span name finds the trace', await named('/pro'))
+check(
+  'part of the root span name finds it beside a failing child span',
+  await named('/pro', { status: 'error' })
+)
+check('a name only a child span has does not find it', !(await named('db query')))
+
 const services = await service.listServices({
   from: Date.now() - 3_600_000,
   to: Date.now() + 60_000
@@ -146,6 +158,71 @@ check('the trace has both spans', view.spans.length === 2)
 const text = JSON.stringify(view)
 check('url.query is redacted', !text.includes('secret-value'))
 check('the exception stack is dropped by default', !text.includes('secret/path.js'))
+
+/** Sends a trace whose root belongs to another service and whose child belongs to this one. */
+async function ingestForeignRoot() {
+  const traceId = randomBytes(16).toString('hex')
+  const root = randomBytes(8).toString('hex')
+  const start = BigInt(Date.now() - 2000) * 1_000_000n
+  const batch = (service, spanId, parentSpanId, name) => ({
+    resource: { attributes: [{ key: 'service.name', value: { stringValue: service } }] },
+    scopeSpans: [
+      {
+        spans: [
+          {
+            traceId,
+            spanId,
+            parentSpanId,
+            name,
+            kind: 2,
+            startTimeUnixNano: String(start),
+            endTimeUnixNano: String(start + 1_000_000n)
+          }
+        ]
+      }
+    ]
+  })
+  const response = await fetch(`${otlpUrl}/v1/traces`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      resourceSpans: [
+        batch('foreign-root-service', root, '', 'GET /foreign-root'),
+        batch(SERVICE, randomBytes(8).toString('hex'), root, 'own child')
+      ]
+    })
+  })
+  check('the OTLP receiver accepted the foreign-root trace', response.ok)
+  return traceId
+}
+
+const foreignId = await ingestForeignRoot()
+const own = await serviceFor({ storeUrl, selector: { 'service.name': SERVICE } })
+const ownSearch = async (extra = {}) => {
+  const window = { from: Date.now() - 3_600_000, to: Date.now() + 60_000 }
+  return (await own.searchTraces({ ...window, ...extra })).find((hit) => hit.traceId === foreignId)
+}
+let foreignHit
+const foreignDeadline = Date.now() + WAIT_MS
+while (foreignHit === undefined && Date.now() < foreignDeadline) {
+  foreignHit = await ownSearch()
+  if (foreignHit === undefined) await new Promise((resolve) => setTimeout(resolve, 5000))
+}
+check(
+  'a scoped summary of a trace with a foreign root has no root name or service',
+  foreignHit?.rootName === null && foreignHit?.rootService === null
+)
+check(
+  'a scoped name search does not match a foreign root',
+  (await ownSearch({ name: 'foreign-root' })) === undefined
+)
+const ownView = JSON.stringify(await own.getTrace(foreignId))
+check(
+  'a scoped detail drops the foreign root',
+  ownView.includes('own child') &&
+    !ownView.includes('GET /foreign-root') &&
+    !ownView.includes('foreign-root-service')
+)
 
 const scoped = await serviceFor({ storeUrl, selector: { 'service.name': 'some-other-service' } })
 check(
