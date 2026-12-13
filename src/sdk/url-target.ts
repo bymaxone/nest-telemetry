@@ -13,11 +13,13 @@
 const CREDENTIALS_MARKER = 'REDACTED:REDACTED@'
 
 /**
- * A target with user info. Its parts are the start of the authority (what precedes the first
- * printable ASCII character, then a scheme and one or more slashes or backslashes, or else two or
- * more of them; URL parsers treat the two alike), everything up to the last `@` before the next slash or backslash, and the rest.
+ * A target with user info. Its parts are the start of the authority, everything up to the last `@`
+ * before the next slash or backslash, and the rest. The authority starts where a URL parser starts
+ * it: after `http`, `https`, `ws`, `wss` or `ftp` and any number of slashes or backslashes, none
+ * included; after any other scheme and at least one; or after two or more with no scheme.
  */
-const WITH_USER_INFO = /^([^!-~]*(?:[A-Za-z][A-Za-z\d+.-]*:[/\\]+|[/\\]{2,}))([^/\\]*)@([\s\S]*)/
+const WITH_USER_INFO =
+  /^([^!-~]*(?:(?:https?|wss?|ftp):[/\\]*|[a-z][a-z\d+.-]*:[/\\]+|[/\\]{2,}))([^/\\]*)@([\s\S]*)/i
 
 /** The first character of a query or of a fragment. */
 const QUERY_OR_FRAGMENT = /[?#]/
