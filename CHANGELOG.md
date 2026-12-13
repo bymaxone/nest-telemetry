@@ -10,15 +10,22 @@ heading here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-13
+
 ### Added
 
 - `@bymax-one/nest-telemetry/admin`: a read-only trace query surface over Tempo. `BymaxTelemetryAdminModule`
   (`forRoot`, `forRootAsync`) provides `TraceQueryService` with `searchTraces`, `getTrace`, `listServices`
-  and `describeConfig`. A search's `name` matches part of the root span's name, traces carry `startedAt` as an ISO 8601
+  and `describeConfig`. A search's `name` matches part of the root span's name, a read trace carries `startedAt` as an ISO 8601
   instant and client addresses are masked on read; a URL target, client address or Redis statement the store did not hold as a string reads as `[redacted]`. Every read is a bounded `GET` to a fixed path; a query above a bound, or an option
   above its ceiling, is refused, never clamped; a configured selector, when set, scopes every read (and a search under one refuses the duration filters); a failed query is a
   `TraceQueryException` with a stable `telemetry.*` code. The subpath imports no OpenTelemetry package.
 - `pnpm check:admin-readonly`: a syntax-tree gate.
+
+### Apply to a derived backend
+
+- `./admin` is a new entry. Nothing changes until you import it. To use it, import
+  `BymaxTelemetryAdminModule` from `@bymax-one/nest-telemetry/admin`; it needs `@nestjs/common`.
 
 ## [1.1.0] - 2026-12-11
 
@@ -839,6 +846,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.1]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.1
 [1.1.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.0
 [1.0.20]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.20
 [1.0.19]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.0.19
