@@ -39,7 +39,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // nudged, and never met by shortening the text of a warning.
 //
 // Current measured sizes (brotli bytes, Node 26):
-//   sdk 15166          register 15333       nest 2891        admin 8629        observability 922
+//   sdk 15186          register 15353       nest 2891        admin 8656        observability 922
 //
 // Redacting URL user info, fragments and event attributes raised sdk, register and admin.
 //
