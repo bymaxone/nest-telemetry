@@ -203,7 +203,10 @@ export function withholdRefusedSpans(exporting: SpanProcessor): SpanProcessor {
 
 /** Puts a redacted copy in the place of what the span holds. A span that does not take it is refused. */
 function replaceHeld(span: EndingSpan, part: HeldPart, copy: unknown): void {
-  if (!reflectSet(span, part, copy)) apply(weakSetAdd, refusedSpans, [span])
+  // A setter can report a write it did not keep, so the field is read back.
+  if (!reflectSet(span, part, copy) || span[part] !== copy) {
+    apply(weakSetAdd, refusedSpans, [span])
+  }
 }
 
 /** A copy of the attributes without the URL ones, or an empty one when they cannot be copied. */

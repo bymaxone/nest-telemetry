@@ -447,6 +447,7 @@ describe('a span that refuses to be altered', () => {
     ['a setter that throws', { get: (): object => held(), set: refuse }, { traceFlags: 1 }],
     ['no write at all', { value: held(), writable: false }, { traceFlags: 1 }],
     ['no write and a frozen context', { value: held(), writable: false }, Object.freeze({})],
+    ['a setter that discards the write', { get: held, set: (): void => {} }, Object.freeze({})],
     ['a getter that throws', { get: refuse }, Object.freeze({})]
   ])('withholds a span with %s, without throwing', (_case, descriptor, context) => {
     // Scenario: the redacted copy cannot be put in place, so the span must not be exported.
