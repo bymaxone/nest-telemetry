@@ -3,9 +3,13 @@
  * defaults and the host policy.
  * @layer e2e
  */
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+
 import { context, propagation, trace } from '@opentelemetry/api'
 import type { Context } from '@opentelemetry/api'
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
+import { format } from 'mysql2'
 
 import { ignorePaths, shutdownTelemetry, startTelemetry } from '@bymax-one/nest-telemetry'
 import type { TelemetryOptions } from '@bymax-one/nest-telemetry'
@@ -107,6 +111,38 @@ describe('the configuration handed to the real auto-instrumentations', () => {
     expect(config[HTTP]).toEqual({ redactedQueryParams: [...DEFAULT_REDACTED_QUERY_PARAMS] })
     expect(typeof config[IOREDIS]?.['dbStatementSerializer']).toBe('function')
     expect(config[PINO]).toEqual({ disableLogSending: true })
+  })
+
+  it.each([
+    ['no override', undefined, 'SELECT * FROM users WHERE token = ?'],
+    ['masking turned off', { maskStatement: false }, 'SELECT * FROM users WHERE token = ?'],
+    [
+      'a host masking hook',
+      { maskStatementHook: (statement: string): string => `host ${statement}` },
+      'host SELECT * FROM users WHERE token = ?'
+    ]
+  ])('never formats a bound value into a SQL statement, with %s', async (_case, override, text) => {
+    // Scenario: the instrumentation's own statement builder, given mysql2's format, gets the entry
+    // the library hands it.
+    const name = '@opentelemetry/instrumentation-mysql2'
+    const config = await configFor({
+      env: {},
+      instrumentations: { overrides: { [name]: override as never } }
+    })
+    const fromBundle = createRequire(require.resolve('@opentelemetry/auto-instrumentations-node'))
+    const utils = join(dirname(fromBundle.resolve(name)), 'utils.cjs')
+    const { getQueryText } = fromBundle(utils) as {
+      getQueryText: (...args: unknown[]) => string
+    }
+    expect(
+      getQueryText(
+        'SELECT * FROM users WHERE token = ?',
+        format,
+        ['bound-value'],
+        config[name]?.['maskStatement'],
+        config[name]?.['maskStatementHook']
+      )
+    ).toBe(text)
   })
 
   it('applies the host policy: fs, predicate, extra parameters and log forwarding', async () => {

@@ -10,14 +10,13 @@
  *   and key are not. The control starts the SDK with the explicit opt-out, and the planted values
  *   then appear. The fake Redis records the protocol each client asked for, so a run shows it used
  *   the protocol it claims.
- * - mysql2: a value bound to a `?` placeholder must not reach `db.query.text`. This is a canary
- *   rather than a fix. `instrumentation-mysql2` formats bound values into the statement only when
- *   it holds mysql2's `format` function, and in the versions measured it is captured before the
- *   function is set, so the statement keeps its placeholders. The control calls the instrumentation's
- *   own statement builder with `format`, which shows the shape of the leak the proof would catch.
+ * - mysql2: a value bound to a `?` placeholder must not reach `db.query.text`. The library turns
+ *   statement masking on, so the instrumentation never formats bound values into the statement. The
+ *   control calls the instrumentation's own statement builder with `format` and masking off, which
+ *   shows what the proof would catch.
  *
- * The measurement behind the mysql2 proof holds for a known range; outside it the proof fails and
- * asks for a new measurement instead of passing on a claim nobody checked.
+ * The mysql2 proof was measured on a known range; outside it the proof fails and asks for a new
+ * measurement instead of passing on a claim nobody checked.
  */
 import { createServer } from 'node:net'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -248,10 +247,8 @@ async function runMysql2Proof({ require, run, failures, register }) {
   }
   if (result.body.includes(MYSQL_SECRET) || result.body.includes(MYSQL_EMAIL)) {
     failures.push(
-      'mysql2 app with the preload: a bound value reached db.query.text. instrumentation-mysql2 now formats ' +
-        'bound values into the statement. This is the signal to mask by default: set maskStatement to true in ' +
-        'buildInstrumentationConfig as a library-owned setting that a host override cannot undo, behind an ' +
-        'unsafe option that warns, and say so in the README'
+      'mysql2 app with the preload: a bound value reached db.query.text although statement masking is on. ' +
+        'Check the maskStatement entry in buildInstrumentationConfig against this instrumentation version'
     )
   }
   if (failures.length === before) {

@@ -10,6 +10,17 @@ heading here.
 
 ## [Unreleased]
 
+### Changed
+
+- `maskStatement: false` no longer turns statement masking off for `instrumentation-mysql2`: the
+  library applies it as a security default.
+
+### Security
+
+- Mask SQL statements so bound values are never formatted: `instrumentation-mysql2` now runs with
+  `maskStatement` on. By default the SQL text is recorded as written. Your own `maskStatementHook`
+  is the one called, and `maskStatement: true` with no hook keeps the instrumentation's literal masking.
+
 ## [1.1.3] - 2026-12-13
 
 ### Security

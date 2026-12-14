@@ -22,6 +22,7 @@ import type { SignalPlan } from './assembly'
 import { readRatioSampler, readSamplerNearMiss, readTelemetryEnvironment } from './environment'
 import type { RatioSampler, TelemetryEnvironment } from './environment'
 import { DEFAULT_REDACTED_QUERY_PARAMS, serializeRedisCommandName } from './redaction'
+import { maskStatements } from './statement-masking'
 import type { TelemetryOptions, UnsafeOptions } from './types'
 
 const FS = '@opentelemetry/instrumentation-fs'
@@ -140,6 +141,7 @@ describe('buildInstrumentationConfig', () => {
         redactedQueryParams: [...DEFAULT_REDACTED_QUERY_PARAMS]
       },
       [IOREDIS]: { dbStatementSerializer: serializeRedisCommandName },
+      '@opentelemetry/instrumentation-mysql2': maskStatements(undefined),
       [PINO]: { disableLogSending: true },
       [REDIS]: {
         dbStatementSerializer: serializeRedisCommandName,
@@ -404,13 +406,13 @@ describe('buildInstrumentationConfig', () => {
       const config = buildInstrumentationConfig(
         {
           instrumentations: {
-            overrides: { [HTTP]: undefined, '@opentelemetry/instrumentation-mysql2': undefined }
+            overrides: { [HTTP]: undefined, '@opentelemetry/instrumentation-mysql': undefined }
           }
         },
         noLogs
       )
       expect(config[HTTP]).toEqual({ redactedQueryParams: [...DEFAULT_REDACTED_QUERY_PARAMS] })
-      expect(Object.keys(config)).not.toContain('@opentelemetry/instrumentation-mysql2')
+      expect(Object.keys(config)).not.toContain('@opentelemetry/instrumentation-mysql')
     })
 
     it('refuses a host list that is not an array, rather than ignoring it', () => {

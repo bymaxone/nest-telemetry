@@ -26,12 +26,14 @@ import {
   values
 } from './primordials'
 import { buildRedactedQueryParams, serializeRedisCommandName } from './redaction'
+import { maskStatements } from './statement-masking'
 import type { InstrumentationOptions, TelemetryOptions, UnsafeOptions } from './types'
 import { reportWarning } from './warning-sink'
 
 const FS_INSTRUMENTATION = '@opentelemetry/instrumentation-fs'
 const HTTP_INSTRUMENTATION = '@opentelemetry/instrumentation-http'
 const IOREDIS_INSTRUMENTATION = '@opentelemetry/instrumentation-ioredis'
+const MYSQL2_INSTRUMENTATION = '@opentelemetry/instrumentation-mysql2'
 const REDIS_INSTRUMENTATION = '@opentelemetry/instrumentation-redis'
 
 /**
@@ -305,9 +307,10 @@ function mergeEntries(
  * Builds the auto-instrumentation configuration.
  *
  * The library's settings are merged under the host's `overrides`, and the redaction settings are
- * then applied again on top, so an override that supplies its own `redactedQueryParams` or
- * `dbStatementSerializer` cannot silently undo them: a host list is added to the library's, and the
- * serializer stays the library's unless the host opted out through `unsafe`.
+ * then applied again on top, so an override that supplies its own `redactedQueryParams`,
+ * `dbStatementSerializer` or `maskStatement` cannot silently undo them: a host list is added to the
+ * library's, the serializer stays the library's unless the host opted out through `unsafe`, and SQL
+ * statement masking stays on.
  *
  * @param options - The start options this reads, each read once by the caller.
  * @param signals - The signal plan.
@@ -345,6 +348,7 @@ export function buildInstrumentationConfig(
     redactedQueryParams
   })
   merged[HTTP_INSTRUMENTATION] = withParams
+  merged[MYSQL2_INSTRUMENTATION] = maskStatements(merged[MYSQL2_INSTRUMENTATION])
   const ignoreIncomingRequest = options.ignoreIncomingRequest
   if (isPresent(ignoreIncomingRequest)) {
     merged[HTTP_INSTRUMENTATION]['ignoreIncomingRequestHook'] =
