@@ -33,10 +33,10 @@ jobs:
   full:
     uses: bymaxone/.github/.github/workflows/mutation-full.yml@v1
     with:
-      # Twice the slowest measured cold run, and never under 70. Run 49140602854 on 7264d5f took
-      # 65 min, so 131. The inventory step runs after the score and is inside that ceiling.
+      # Twice the slowest measured cold run, and never under 70. Run 49269207728 on 2a8fff1 took
+      # 84 min 16 s, so 169. The inventory step runs after the score and is inside that ceiling.
       # Measure again when the mutant count or maxTestRunnerReuse changes.
-      timeout-minutes: 131
+      timeout-minutes: 169
       node-version: '26'
       # A unit test the cold run did not run fails the job. The specs that judge no mutant are
       # listed, with the reason, in scripts/mutation-inventory.exempt.json.

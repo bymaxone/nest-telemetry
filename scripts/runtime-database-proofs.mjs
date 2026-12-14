@@ -11,15 +11,16 @@
  *   then appear. The fake Redis records the protocol each client asked for, so a run shows it used
  *   the protocol it claims.
  * - mysql2: a value bound to a `?` placeholder must not reach `db.query.text`. The library turns
- *   statement masking on, so the instrumentation never formats bound values into the statement. The
- *   control calls the instrumentation's own statement builder with `format` and masking off, which
- *   shows what the proof would catch.
+ *   statement masking on, so the instrumentation never formats bound values into the statement; the
+ *   proofs run the query under the preload, through a second installed copy of the driver and under a
+ *   host's own masking hook. The control calls the instrumentation's own statement builder with
+ *   `format` and masking off, which shows what the proofs would catch.
  *
- * The mysql2 proof was measured on a known range; outside it the proof fails and asks for a new
+ * The mysql2 proofs were measured on a known range; outside it they fail and ask for a new
  * measurement instead of passing on a claim nobody checked.
  */
 import { createServer } from 'node:net'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
@@ -30,6 +31,9 @@ const NODE_REDIS_KEY = 'session:NODE-REDIS-KEY-9a2e'
 const MYSQL_SECRET = 'MYSQL-BOUND-SECRET-6f1b'
 const MYSQL_EMAIL = 'alice@example.invalid'
 const MYSQL_STATEMENT = 'SELECT * FROM users WHERE email = ? AND token = ?'
+
+const SECOND_STATEMENT = 'SELECT * FROM audit WHERE email = ? AND token = ?'
+const HOST_MARK = 'host-hook'
 
 /** The versions of `instrumentation-mysql2` and `mysql2` the claim in the README was measured on. */
 const MEASURED = { instrumentation: [0, 72], mysql2: { from: [2, 3, 3], to: [3, 26, 6] } }
@@ -59,6 +63,90 @@ connection.query('${MYSQL_STATEMENT}', ['${MYSQL_EMAIL}', '${MYSQL_SECRET}'], ()
   console.log('app done')
 })
 `
+
+/** The same query through the driver and through a second installed copy of it. */
+const SECOND_COPY_APP = `
+const { createRequire } = require('node:module')
+const { join } = require('node:path')
+const first = require('mysql2')
+const second = createRequire(join(__dirname, 'second-copy', 'noop.cjs'))('mysql2')
+if (first === second) throw new Error('the second copy resolved to the first')
+for (const [mysql, statement] of [[first, '${MYSQL_STATEMENT}'], [second, '${SECOND_STATEMENT}']]) {
+  const connection = mysql.createConnection({ host: '127.0.0.1', port: Number(process.env.PROBE_DEAD_PORT), user: 'probe' })
+  connection.on('error', () => undefined)
+  connection.query(statement, ['${MYSQL_EMAIL}', '${MYSQL_SECRET}'], () => {
+    connection.destroy()
+    console.log('app done')
+  })
+}
+`
+
+/**
+ * Installs a copy of `mysql2` of its own path under the consumer, with its dependencies linked
+ * beside it, as a nested dependency would be.
+ */
+function installSecondCopy(consumerDir, driverDirectory) {
+  const modules = join(consumerDir, 'second-copy', 'node_modules')
+  const source = realpathSync(driverDirectory)
+  mkdirSync(modules, { recursive: true })
+  cpSync(source, join(modules, 'mysql2'), { recursive: true })
+  const { dependencies } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
+  for (const name of Object.keys(dependencies)) {
+    mkdirSync(dirname(join(modules, name)), { recursive: true })
+    symlinkSync(realpathSync(join(source, '..', name)), join(modules, name), 'dir')
+  }
+}
+
+/** The `db.query.text` of every exported span, from the OTLP/JSON bodies, one per line. */
+function exportedStatements(body) {
+  return body
+    .split('\n')
+    .filter((line) => line !== '')
+    .flatMap((line) => JSON.parse(line).resourceSpans ?? [])
+    .flatMap((resource) => resource.scopeSpans)
+    .flatMap((scope) => scope.spans)
+    .flatMap((span) => span.attributes)
+    .filter((attribute) => attribute.key === 'db.query.text')
+    .map((attribute) => attribute.value.stringValue)
+}
+
+/**
+ * The driver and a second installed copy of it, under the preload and under a host's own masking
+ * hook: every statement is exported with its placeholders.
+ */
+async function runSecondCopyProof({ consumerDir, packageName, require, run, failures }) {
+  installSecondCopy(consumerDir, installed(require, 'mysql2').entryDirectory)
+  writeFileSync(join(consumerDir, 'mysql2-copies-app.cjs'), SECOND_COPY_APP)
+  writeFileSync(
+    join(consumerDir, 'mask-hook-preload.mjs'),
+    `const { startTelemetry, shutdownTelemetry } = await import('${packageName}')\n` +
+      `const maskStatementHook = (statement) => '${HOST_MARK} ' + statement\n` +
+      `await startTelemetry({ env: process.env, instrumentations: { overrides: { '${MYSQL2_SCOPE}': { maskStatementHook } } } })\n` +
+      `process.once('beforeExit', () => { void shutdownTelemetry() })\n`
+  )
+  const scenarios = [
+    ['the preload', `${packageName}/register`, ''],
+    ['a host maskStatementHook', './mask-hook-preload.mjs', `${HOST_MARK} `]
+  ]
+  for (const [label, preload, mark] of scenarios) {
+    const result = await run(['--import', preload, 'mysql2-copies-app.cjs'], {
+      PROBE_DEAD_PORT: String(await closedPort())
+    })
+    const statements = exportedStatements(result.body)
+    const missing = [MYSQL_STATEMENT, SECOND_STATEMENT].filter(
+      (statement) => !statements.includes(mark + statement)
+    )
+    if (result.code !== 0 || missing.length > 0) {
+      failures.push(
+        `mysql2 second copy, ${label}: exit ${result.code}, not exported as expected: ${missing.join(' | ')} ${result.output.trim().slice(0, 300)}`
+      )
+    } else if (result.body.includes(MYSQL_SECRET) || result.body.includes(MYSQL_EMAIL)) {
+      failures.push(`mysql2 second copy, ${label}: a bound value reached db.query.text`)
+    } else {
+      console.log(`  ✓ mysql2, second installed copy, ${label}: placeholders only, no bound value`)
+    }
+  }
+}
 
 /** @returns {Promise<number>} A port that was free a moment ago and has nothing listening now. */
 async function closedPort() {
@@ -136,6 +224,7 @@ export async function runDatabaseProofs({ consumerDir, packageName, run, failure
   await runNodeRedisProof({ run, failures, register, resp: 3, redisHellos })
 
   await runMysql2Proof({ require, run, failures, register })
+  await runSecondCopyProof({ consumerDir, packageName, require, run, failures })
 }
 
 /**
