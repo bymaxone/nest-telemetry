@@ -13,10 +13,9 @@ import {
   REDACTED_QUERY_VALUE,
   buildRedactedQueryParams,
   createUrlQueryRedactor,
-  withholdRefusedSpans,
-  redactSpanUrlQuery,
   serializeRedisCommandName
 } from './redaction'
+import { withholdRefusedSpans } from './refused-spans'
 
 /** A span double that records what is written through `setAttribute`. */
 function fakeSpan(attributes: Attributes): {
@@ -34,22 +33,30 @@ function fakeSpan(attributes: Attributes): {
   }
 }
 
+/** Ends a span double through the processor and records what the redaction changed. */
+function redactEnded(span: ReturnType<typeof fakeSpan>): void {
+  const ended = end(span.attributes)
+  for (const [key, value] of Object.entries(ended.attributes)) {
+    if (value !== span.attributes[key]) span.setAttribute(key, value as AttributeValue)
+  }
+}
+
 /** Joined at run time, so that no made-up credential URL reads as a secret to a scanner. */
 const AT = '@'
 
-describe('redactSpanUrlQuery', () => {
+describe('URL attributes of a span', () => {
   it('replaces a recorded url.query with the marker', () => {
     // Scenario: the HTTP instrumentation records the raw query on a server span; the whole
     // value, whatever it holds, is replaced by a constant marker.
     const span = fakeSpan({ 'url.query': 'token=abc&x=1' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([['url.query', '[redacted]']])
   })
 
   it('writes nothing when the span has no url.query', () => {
     // Scenario: a span that never recorded a query must not gain a marker attribute.
     const span = fakeSpan({ 'http.method': 'GET' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([])
   })
 
@@ -57,7 +64,7 @@ describe('redactSpanUrlQuery', () => {
     // Scenario: the NestJS instrumentation records the whole target under url.full; the path
     // is the operational signal and stays, the query is the secret and goes.
     const span = fakeSpan({ 'url.full': 'https://api.example.test/reset?token=abc&x=1' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([['url.full', 'https://api.example.test/reset']])
   })
 
@@ -65,35 +72,35 @@ describe('redactSpanUrlQuery', () => {
     // Scenario: with the legacy HTTP semantic conventions opted in, the target is also recorded
     // under http.url and http.target; they carry the same secret and get the same cut.
     const span = fakeSpan({ [key]: '/reset?token=abc' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([[key, '/reset']])
   })
 
   it('cuts at the first question mark when the value has several', () => {
     // Scenario: a second '?' inside the query must not leave the first part of the query behind.
     const span = fakeSpan({ 'url.full': '/a?b=1?c=2' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([['url.full', '/a']])
   })
 
   it('cuts a value that starts with the query separator down to an empty string', () => {
     // Scenario: the boundary where the separator is the first character.
     const span = fakeSpan({ 'url.full': '?token=abc' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([['url.full', '']])
   })
 
   it('leaves a url.full without a query untouched', () => {
     // Scenario: nothing to remove, nothing is written.
     const span = fakeSpan({ 'url.full': 'https://api.example.test/health' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([])
   })
 
   it('leaves a non-string url.full untouched', () => {
     // Scenario: an attribute of another type under the same key is not a URL to cut.
     const span = fakeSpan({ 'url.full': 42 })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([])
   })
 
@@ -105,7 +112,7 @@ describe('redactSpanUrlQuery', () => {
       'http.url': 'http://h/p?a=1',
       'http.target': '/p?a=1'
     })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([
       ['url.query', '[redacted]'],
       ['url.full', '/p'],
@@ -119,7 +126,7 @@ describe('url.fragment', () => {
   it('is replaced with the marker, as url.query is', () => {
     // Scenario: a fragment can carry an access token, and the targets already lose theirs.
     const span = fakeSpan({ 'url.fragment': 'access_token=1' })
-    redactSpanUrlQuery(span)
+    redactEnded(span)
     expect(span.writes).toEqual([['url.fragment', '[redacted]']])
   })
 })
@@ -572,6 +579,70 @@ describe('buildRedactedQueryParams', () => {
     const first = buildRedactedQueryParams([])
     first.push('mutated')
     expect(buildRedactedQueryParams([])).toEqual([...DEFAULT_REDACTED_QUERY_PARAMS])
+  })
+})
+
+describe("a Redis statement in the span's own attributes", () => {
+  it.each(['db.system', 'db.system.name'])('is cut when the span declares Redis in %s', (key) => {
+    // Scenario: a span written by hand records the command with its arguments.
+    const held = Object.freeze({ [key]: 'redis', 'db.statement': 'SET key secret' })
+
+    expect(end(held).attributes).toEqual({ [key]: 'redis', 'db.statement': 'SET' })
+  })
+
+  it.each([
+    ['the span declares another system', { 'db.system': 'postgresql' }, {}],
+    [
+      'the host switched the rule off',
+      { 'db.system': 'redis' },
+      { disableRedisArgumentRedaction: true }
+    ]
+  ])('is left as the same object when %s', (_what, system, unsafe) => {
+    // Scenario: nothing to rewrite, so nothing is copied.
+    const held = { ...system, 'db.statement': 'SELECT secret' }
+
+    expect(end(held, [], [], unsafe).attributes).toBe(held)
+  })
+
+  it.each([
+    ['both rules', 'db.system.name', 'redis', {}, { 'db.system.name': 'redis' }],
+    [
+      'the URL rule off',
+      'db.system.name',
+      'redis',
+      { disableUrlRedaction: true },
+      { 'db.system.name': 'redis', 'url.full': 'x' }
+    ],
+    [
+      'the Redis rule off',
+      'url.query',
+      'a=1',
+      { disableRedisArgumentRedaction: true },
+      { 'db.statement': 'GET k' }
+    ]
+  ])('drops what a rule that is on would rewrite when redaction fails (%s)', (...row) => {
+    const [, trigger, value, unsafe, left] = row
+
+    // Scenario: the first read of an attribute throws, which stops the rewrite; the copy that
+    // follows reads it again and succeeds.
+    let reads = 0
+    const held: Attributes = {
+      'db.system': 'redis',
+      'db.statement': 'GET k',
+      'url.full': 'x'
+    }
+    Object.defineProperty(held, trigger, {
+      enumerable: true,
+      get: (): string => {
+        reads += 1
+        if (reads === 1) throw new Error('refused')
+        return value
+      }
+    })
+
+    const { attributes } = end(held, [], [], unsafe)
+
+    expect(attributes).toEqual({ 'db.system': 'redis', ...left })
   })
 })
 

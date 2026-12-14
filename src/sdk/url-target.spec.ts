@@ -7,7 +7,7 @@ import type { Attributes } from '@opentelemetry/api'
 
 import { redactReadAttribute } from '../admin/read-redaction'
 
-import { redactSpanUrlQuery } from './redaction'
+import { createUrlQueryRedactor } from './redaction'
 import { redactUrlTarget } from './url-target'
 
 /** Joined at run time, so that no made-up credential URL reads as a secret to a scanner. */
@@ -89,12 +89,11 @@ describe('the URL target rule', () => {
     // Scenario: the span-end redaction writes the same value, and nothing when nothing changes.
     for (const key of KEYS) {
       const attributes: Attributes = { [key]: recorded }
-      const writes: unknown[] = []
-      redactSpanUrlQuery({
-        attributes,
-        setAttribute: (name: string, value: unknown) => writes.push([name, value])
-      })
-      expect(writes).toEqual(recorded === expected ? [] : [[key, expected]])
+      const span = { attributes, events: [], links: [] }
+      createUrlQueryRedactor({}).onEnding?.(span as never)
+      // The same object stays when there is nothing to remove, and a copy takes its place.
+      expect(span.attributes === attributes).toBe(recorded === expected)
+      expect(span.attributes).toEqual({ [key]: expected })
     }
   })
 })

@@ -454,3 +454,104 @@ describe('BYMAX_TELEMETRY_REDACT_EXCEPTION_TEXT', () => {
     expect(unknownWarnings()).toEqual([])
   })
 })
+
+/** A span of this file, as far as the tampering below reaches into it. */
+interface Tampered {
+  readonly events: { attributes: object }[]
+}
+
+/** Makes an event and the array that holds it refuse every write. */
+function freezeEvents(span: Span): void {
+  const { events } = span as unknown as Tampered
+  Object.freeze(events[0])
+  Object.freeze(events)
+}
+
+/** Makes an event ignore new attributes, in an array that cannot be shortened. */
+function ignoreEventWrites(span: Span): void {
+  const { events } = span as unknown as Tampered
+  const held = (events[0] as { attributes: object }).attributes
+  Object.defineProperty(events[0], 'attributes', {
+    get: () => held,
+    set: () => {
+      // The write is ignored.
+    }
+  })
+  Object.freeze(events)
+}
+
+/** Makes a part of a span keep what it holds whatever is written to it. */
+function pin(span: Span, part: 'events' | 'status'): void {
+  const held = (span as unknown as Record<string, unknown>)[part]
+  Object.defineProperty(span, part, {
+    get: () => held,
+    set: () => {
+      // The write is ignored.
+    }
+  })
+}
+
+/** Starts the SDK, ends a tampered span and an ordinary one, flushes, and returns what left. */
+async function exportTampered(tamper: (span: Span) => void): Promise<string> {
+  const started = await startTelemetry({ env: {}, redactExceptionText: true })
+  const tracer = trace.getTracer('e2e')
+  const tampered = tracer.startSpan('tampered')
+  tampered.recordException(new Error(SECRET))
+  tampered.setStatus({ code: SpanStatusCode.ERROR, message: SECRET })
+  tamper(tampered)
+
+  expect(() => tampered.end()).not.toThrow()
+  tracer.startSpan('ordinary').end()
+  await started.shutdown()
+  return collector.bodies.join('\n')
+}
+
+describe('a span that refuses redaction of its exception text', () => {
+  it.each<[string, (span: Span) => void]>([
+    [
+      'its frozen events cannot be replaced either',
+      (span): void => {
+        freezeEvents(span)
+        pin(span, 'events')
+      }
+    ],
+    [
+      'its event ignores the write and the events cannot be replaced',
+      (span): void => {
+        ignoreEventWrites(span)
+        pin(span, 'events')
+      }
+    ],
+    ['its status ignores the write', (span): void => pin(span, 'status')],
+    [
+      'its events cannot be read',
+      (span): void => {
+        Object.defineProperty(span, 'events', {
+          get: (): never => {
+            throw new Error('refused')
+          }
+        })
+      }
+    ]
+  ])('is not exported when %s', async (_what, tamper) => {
+    // Scenario: the text can be neither rewritten nor removed, so the span must stay here while
+    // the spans around it leave as usual.
+    const body = await exportTampered(tamper)
+
+    expect(body).toContain('ordinary')
+    expect(body).not.toContain('tampered')
+    expect(leaked()).toEqual([])
+  })
+
+  it.each<[string, (span: Span) => void]>([
+    ['frozen', freezeEvents],
+    ['ignoring the write, in a frozen list', ignoreEventWrites]
+  ])('is exported without its events when they are %s', async (_what, tamper) => {
+    // Scenario: the span takes an empty list in place of the one that refuses, so it can leave.
+    const body = await exportTampered(tamper)
+
+    expect(body).toContain('tampered')
+    expect(body).not.toContain('exception.message')
+    expect(leaked()).toEqual([])
+  })
+})

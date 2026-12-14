@@ -10,6 +10,7 @@ import {
   redactParseErrorText,
   redactStackText
 } from './exception-redaction'
+import { withholdRefusedSpans } from './refused-spans'
 
 /** What the processor reads and writes of a span. */
 interface FakeSpan {
@@ -34,6 +35,28 @@ function fakeSpan(message: unknown, ...events: (Attributes | undefined)[]): Fake
 function end(span: FakeSpan, everyMessage: boolean): void {
   const processor = createExceptionTextRedactor(everyMessage)
   processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
+}
+
+/** Whether the gate in front of the export processor lets a span through. */
+function isExported(span: FakeSpan): boolean {
+  const onEnd = jest.fn()
+  withholdRefusedSpans({ onEnd } as never).onEnd(span as never)
+  return onEnd.mock.calls.length === 1
+}
+
+/** Gives a property a getter and a setter that ignores what it is given. */
+function ignoreWrites(holder: object, key: string): void {
+  const held: unknown = (holder as Record<string, unknown>)[key]
+  Object.defineProperty(holder, key, { get: () => held, set: jest.fn() })
+}
+
+/** Attributes whose reading fails, which sends the processor to its fallback. */
+function unreadable(): Attributes {
+  return {
+    get 'exception.message'(): string {
+      throw new Error('unreadable')
+    }
+  }
 }
 
 /** The message of the error `JSON.parse` throws for an input. */
@@ -638,5 +661,106 @@ describe('createExceptionTextRedactor', () => {
     }).not.toThrow()
     await expect(processor.shutdown()).resolves.toBeUndefined()
     await expect(processor.forceFlush()).resolves.toBeUndefined()
+  })
+})
+
+describe('a span that refuses redaction of its exception text', () => {
+  it.each<[string, (span: FakeSpan) => void]>([
+    [
+      'holds a frozen event in a frozen list it keeps',
+      (span): void => {
+        Object.freeze(span.events[0])
+        Object.freeze(span.events)
+        Object.defineProperty(span, 'events', { writable: false })
+      }
+    ],
+    [
+      'ignores the new attributes of an event in a frozen list it keeps',
+      (span): void => {
+        ignoreWrites(span.events[0] as object, 'attributes')
+        Object.freeze(span.events)
+        ignoreWrites(span, 'events')
+      }
+    ],
+    ['ignores the new status', (span): void => ignoreWrites(span, 'status')],
+    [
+      'throws when its events are read',
+      (span): void => {
+        Object.defineProperty(span, 'events', {
+          get: () => {
+            throw new Error('unreadable')
+          }
+        })
+      }
+    ],
+    [
+      'gives a fresh list of events at every read',
+      (span): void => {
+        const held = span.events[0] as object
+        Object.defineProperty(span, 'events', { get: () => [Object.freeze(held)] })
+      }
+    ]
+  ])('is not exported when it %s', (_what, tamper) => {
+    // Scenario: the text can be neither rewritten nor removed, so the span must not leave.
+    const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
+    tamper(span)
+
+    expect(() => end(span, true)).not.toThrow()
+
+    expect(isExported(span)).toBe(false)
+  })
+
+  it('removes the event that ignores its new attributes, and exports the span', () => {
+    // Scenario: the removal works, so nothing of the text is left to withhold the span for.
+    const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
+    ignoreWrites(span.events[0] as object, 'attributes')
+
+    end(span, true)
+
+    expect(span.events).toEqual([])
+    expect(isExported(span)).toBe(true)
+  })
+
+  it('takes an empty list in place of a frozen one, and is exported', () => {
+    // Scenario: the list cannot be emptied, but the span lets go of it.
+    const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
+    Object.freeze(span.events[0])
+    Object.freeze(span.events)
+
+    end(span, true)
+
+    expect(span.events).toEqual([])
+    expect(isExported(span)).toBe(true)
+  })
+
+  it.each([undefined, '', '[redacted]'])(
+    'is exported when its status cannot be written but holds only %j',
+    (message) => {
+      // Scenario: the write fails, and there is no text of the host's left on the span.
+      const span = fakeSpan(message, unreadable())
+      Object.defineProperty(span, 'status', { writable: false })
+
+      end(span, true)
+
+      expect(isExported(span)).toBe(true)
+    }
+  )
+
+  it('is exported when its frozen list of events is already empty', () => {
+    // Scenario: the removal throws on a frozen list, and there was nothing in it to remove.
+    const span = fakeSpan('hunter2')
+    Object.defineProperty(span, 'events', {
+      value: Object.freeze(
+        Object.assign([], {
+          [Symbol.iterator]: (): never => {
+            throw new Error('unreadable')
+          }
+        })
+      )
+    })
+
+    end(span, true)
+
+    expect(isExported(span)).toBe(true)
   })
 })

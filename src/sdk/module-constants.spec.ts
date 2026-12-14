@@ -3,7 +3,6 @@
  * itself loads: the registry keys, the export-guard marks and message, the redaction names and the restart refusal.
  * @layer sdk
  */
-import type { Attributes } from '@opentelemetry/api'
 
 jest.mock('@opentelemetry/sdk-node', () => ({ NodeSDK: function (): void {} }))
 jest.mock('@opentelemetry/sdk-trace', () => ({ BatchSpanProcessor: function (): void {} }))
@@ -138,15 +137,9 @@ describe('the constants of the redaction module', () => {
       'auth'
     ])
     expect(redaction.REDACTED_QUERY_VALUE).toBe('[redacted]')
-    const attributes: Attributes = { 'url.query': 'token=abc' }
-    const writes: [string, unknown][] = []
-    redaction.redactSpanUrlQuery({
-      attributes,
-      setAttribute: (key: string, value: unknown): void => {
-        writes.push([key, value])
-      }
-    } as never)
-    expect(writes).toEqual([['url.query', '[redacted]']])
+    const span = { attributes: { 'url.query': 'token=abc' }, events: [], links: [] }
+    redaction.createUrlQueryRedactor({}).onEnding?.(span as never)
+    expect(span.attributes).toEqual({ 'url.query': '[redacted]' })
   })
 })
 

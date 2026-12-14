@@ -10,7 +10,20 @@ heading here.
 
 ## [Unreleased]
 
+### Security
+
+- A Redis statement a span holds in its own `db.statement` or `db.query.text` is cut to the
+  command name, whichever instrumentation or code set it. Before, only events and links were.
+- A span whose exception text can be neither rewritten nor removed is not exported. A span with
+  a frozen exception event in a frozen list, whose events were exported as recorded before, is now
+  exported without them.
+
 ### Changed
+
+- The `disableUrlRedaction` and `disableRedisArgumentRedaction` warnings name every attribute the
+  switch leaves as recorded.
+- README: a nested array in a URL attribute is not walked, a redacted value can exceed the
+  attribute length limit by the marker, and the outgoing `X-Amz-` parameters are named.
 
 - README: the statement-masking entry names what the proofs run, a second installed copy of
   `mysql2` included.
