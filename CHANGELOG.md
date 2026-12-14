@@ -10,6 +10,8 @@ heading here.
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-14
+
 ### Changed
 
 - `maskStatement: false` no longer turns statement masking off for `instrumentation-mysql2`: the
@@ -903,6 +905,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.4]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.4
 [1.1.3]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.3
 [1.1.2]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.2
 [1.1.1]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.1
