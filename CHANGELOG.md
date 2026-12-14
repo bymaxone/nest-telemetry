@@ -10,6 +10,11 @@ heading here.
 
 ## [Unreleased]
 
+### Changed
+
+- README: the statement-masking entry names what the proofs run, a second installed copy of
+  `mysql2` included.
+
 ## [1.1.4] - 2026-12-14
 
 ### Changed
