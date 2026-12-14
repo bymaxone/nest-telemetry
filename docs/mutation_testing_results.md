@@ -29,6 +29,7 @@ the reason next to each file name:
 | Spec                                         | What it does instead of judging a mutant                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `src/sdk/process-env-boundary.spec.ts`       | Reads the source text to check which file names `process.env`                       |
+| `src/check-file-length.spec.ts`              | Runs `scripts/check-file-length.mjs` as a child process                             |
 | `src/check-function-length.spec.ts`          | Runs `scripts/check-function-length.mjs` as a child process                         |
 | `src/check-function-length.baseline.spec.ts` | Runs `scripts/check-function-length.mjs` as a child process                         |
 | `src/check-function-length.key.spec.ts`      | Runs `scripts/function-length-key.mjs` in a child process                           |

@@ -24,7 +24,8 @@ heading here.
   switch leaves as recorded.
 - README: a nested array in a URL attribute is not walked, a redacted value can exceed the
   attribute length limit by the marker, and the outgoing `X-Amz-` parameters are named.
-
+- README: known limits for a URL cut by a length limit, Redis under another `db.system`, and
+  secrets in a URL path.
 - README: the statement-masking entry names what the proofs run, a second installed copy of
   `mysql2` included.
 
