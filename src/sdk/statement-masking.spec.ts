@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { maskStatements } from './statement-masking'
 
-const STATEMENT = 'SELECT * FROM users WHERE token = ?'
+const STATEMENT = 'SELECT * FROM users WHERE id = 42 AND token = ?'
 
 /** The statement the installed instrumentation records under one entry, and how often it formatted. */
 function record(entry: Record<string, unknown>): { text: unknown; formatted: number } {
