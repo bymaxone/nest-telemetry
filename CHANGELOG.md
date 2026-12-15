@@ -27,7 +27,7 @@ heading here.
 
 - New export `BYMAX_TELEMETRY_CAPABILITIES` from `./nest`. Nothing to wire.
 - With the core package's `capabilities.enabled` on, remove any contributor of your own that claims
-  `telemetry` or `telemetry.*`: the core package refuses two claims of one name, at boot.
+  `telemetry` or `telemetry.*`: at boot the core package refuses two claims of one name or segment.
 - The optional peer `@bymax-one/nest-core` stays at `^1.8.0`.
 - A Redis span whose recognised error reply repeated arguments now reads `[redacted]` there.
 
