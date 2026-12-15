@@ -417,7 +417,7 @@
     "class": "guarded"
   },
   "src/sdk/redaction.ts|iterate|array-destructure": {
-    "count": 2,
+    "count": 1,
     "class": "guarded",
     "iterates": ["array"]
   },

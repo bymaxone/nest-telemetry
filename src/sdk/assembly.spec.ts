@@ -453,7 +453,7 @@ describe('warnAboutUnsafeOptions', () => {
     warnAboutUnsafeOptions(options({ disableUrlRedaction: true }))
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
-      'URL redaction is disabled: url.query, url.fragment, url.full, http.url and http.target are exported as recorded.',
+      'URL redaction is disabled: url.query, url.fragment, url.full, http.url, http.target, url.path and url.original are exported as recorded.',
       { type: 'SecurityWarning', code: 'BYMAX_TELEMETRY_UNSAFE_REDACTION_DISABLED', detail: '' }
     )
   })
@@ -473,7 +473,7 @@ describe('warnAboutUnsafeOptions', () => {
     warnAboutUnsafeOptions(options({ disableRedisArgumentRedaction: true }))
     expect(emitWarning).toHaveBeenCalledTimes(1)
     expect(emitWarning).toHaveBeenCalledWith(
-      'Redis argument redaction is disabled: command arguments, EVAL and EVALSHA payloads included, are exported in db.query.text.',
+      'Redis argument redaction is disabled: command arguments, EVAL and EVALSHA payloads included, are exported in db.query.text and db.statement.',
       { type: 'SecurityWarning', code: 'BYMAX_TELEMETRY_UNSAFE_REDACTION_DISABLED', detail: '' }
     )
   })

@@ -406,7 +406,7 @@ export function warnAboutUnsafeOptions(options: {
   const unsafe = options.unsafe
   if (unsafe?.disableUrlRedaction === true) {
     emitWarning(
-      'URL redaction is disabled: url.query, url.fragment, url.full, http.url and http.target are exported as recorded.',
+      'URL redaction is disabled: url.query, url.fragment, url.full, http.url, http.target, url.path and url.original are exported as recorded.',
       WARNING_OPTIONS
     )
   }
@@ -424,7 +424,7 @@ export function warnAboutUnsafeOptions(options: {
   }
   if (unsafe?.disableRedisArgumentRedaction === true) {
     emitWarning(
-      'Redis argument redaction is disabled: command arguments, EVAL and EVALSHA payloads included, are exported in db.query.text.',
+      'Redis argument redaction is disabled: command arguments, EVAL and EVALSHA payloads included, are exported in db.query.text and db.statement.',
       WARNING_OPTIONS
     )
   }

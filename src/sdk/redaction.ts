@@ -10,17 +10,9 @@ import type { AttributeValue, Attributes } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
-import {
-  NativeSet,
-  NativeWeakSet,
-  apply,
-  isArray,
-  reflectDelete,
-  reflectSet,
-  weakSetAdd,
-  weakSetHas
-} from './primordials'
+import { NativeSet, isArray, reflectDelete, reflectSet } from './primordials'
 import { STATEMENT_KEYS, declaresRedis, redisCommandName } from './redis-statement'
+import { refuseSpan } from './refused-spans'
 import { redactUrlTarget } from './url-target'
 
 /** Marker a redacted query string is replaced with: it shows a query was present, not what it held. */
@@ -71,17 +63,6 @@ export const DEFAULT_REDACTED_QUERY_PARAMS: readonly string[] = [
 ]
 
 /**
- * The surface {@link redactSpanUrlQuery} needs: the attributes to read and a writer that takes each
- * redacted value.
- */
-export interface MutableSpanAttributes {
-  /** Attributes recorded so far. */
-  readonly attributes: Attributes
-  /** Writes one attribute. */
-  setAttribute(key: string, value: AttributeValue): unknown
-}
-
-/**
  * Builds the list of query-parameter names redacted from outgoing request URLs.
  *
  * @param extra - Names the host adds to the defaults.
@@ -122,7 +103,14 @@ function rewrites(
   return writes
 }
 
-/** The writes that redact the URL attributes among `attributes`. */
+/**
+ * The writes that redact the URL attributes among `attributes`.
+ *
+ * `url.query` and `url.fragment` are replaced wholesale by {@link REDACTED_QUERY_VALUE}, and every
+ * attribute that carries a whole target loses its user info, query and fragment, keeping the path.
+ * The whole query goes rather than named parameters, because the library cannot enumerate every
+ * secret parameter name a host will invent.
+ */
 function urlRedactions(attributes: Attributes): [string, AttributeValue][] {
   const writes: [string, AttributeValue][] = []
   for (const key of MARKED_URL_ATTRIBUTES) {
@@ -147,25 +135,31 @@ function statementRedactions(attributes: Attributes): [string, AttributeValue][]
   return writes
 }
 
-/**
- * Redacts the URL attributes of a span.
- *
- * `url.query` and `url.fragment` are replaced wholesale by {@link REDACTED_QUERY_VALUE}, and every
- * attribute that carries a whole target loses its user info, query and fragment, keeping the path.
- * The whole query goes rather than named parameters, because the library cannot enumerate every
- * secret parameter name a host will invent.
- *
- * @param span - The mutable span, read for its URL attributes and written through `setAttribute`.
- */
-export function redactSpanUrlQuery(span: MutableSpanAttributes): void {
-  for (const [key, value] of urlRedactions(span.attributes)) span.setAttribute(key, value)
+/** The writes that each rule that is on makes of a set of attributes. */
+function redactions(
+  attributes: Attributes,
+  urls: boolean,
+  redis: boolean,
+  inRedis: boolean
+): [string, AttributeValue][] {
+  return [
+    ...(urls ? urlRedactions(attributes) : []),
+    ...(redis && (inRedis || declaresRedis(attributes)) ? statementRedactions(attributes) : [])
+  ]
+}
+
+/** A copy of the attributes with the writes applied. */
+function rewritten(held: Attributes, writes: [string, AttributeValue][]): Attributes {
+  const next: Attributes = { ...held }
+  for (const [key, value] of writes) next[key] = value
+  return next
 }
 
 /** The unsafe switches that turn a rule of the span-end redaction off. */
 export interface RedactionSwitches {
   /** Keeps URL attributes as recorded. */
   readonly disableUrlRedaction?: boolean | undefined
-  /** Keeps Redis statements on events and links as recorded. */
+  /** Keeps Redis statements on the span, its events and its links as recorded. */
   readonly disableRedisArgumentRedaction?: boolean | undefined
 }
 
@@ -178,43 +172,28 @@ interface Carrier {
   attributes?: Attributes | undefined
 }
 
-/** Spans the redaction could not finish: none of them reaches the export processor. */
-const refusedSpans = new NativeWeakSet<object>()
-
-/**
- * Stands in front of the export processor and keeps from it every span the redaction refused. It
- * holds its own record of them, so it does not depend on anything being written on the span.
- *
- * @param exporting - The processor that exports spans.
- * @returns A span processor that hands `exporting` every span but the refused ones.
- */
-export function withholdRefusedSpans(exporting: SpanProcessor): SpanProcessor {
-  return {
-    onStart: (span, context): void => {
-      exporting.onStart(span, context)
-    },
-    onEnd: (span): void => {
-      if (apply(weakSetHas, refusedSpans, [span]) !== true) exporting.onEnd(span)
-    },
-    shutdown: () => exporting.shutdown(),
-    forceFlush: () => exporting.forceFlush()
-  }
-}
-
 /** Puts a redacted copy in the place of what the span holds. A span that does not take it is refused. */
 function replaceHeld(span: EndingSpan, part: HeldPart, copy: unknown): void {
   // A setter can report a write it did not keep, so the field is read back.
   if (!reflectSet(span, part, copy) || span[part] !== copy) {
-    apply(weakSetAdd, refusedSpans, [span])
+    refuseSpan(span)
   }
 }
 
-/** A copy of the attributes without the URL ones, or an empty one when they cannot be copied. */
-function withoutUrlAttributes(held: Attributes): Attributes {
+/**
+ * A copy of the attributes without the ones a rule that is on would have rewritten, or an empty one
+ * when they cannot be copied.
+ */
+function withoutRewritable(held: Attributes, urls: boolean, redis: boolean): Attributes {
   try {
     const kept: Attributes = { ...held }
-    for (const key of MARKED_URL_ATTRIBUTES) reflectDelete(kept, key)
-    for (const key of TARGET_ATTRIBUTES) reflectDelete(kept, key)
+    if (urls) {
+      for (const key of MARKED_URL_ATTRIBUTES) reflectDelete(kept, key)
+      for (const key of TARGET_ATTRIBUTES) reflectDelete(kept, key)
+    }
+    if (redis && declaresRedis(kept)) {
+      for (const key of STATEMENT_KEYS) reflectDelete(kept, key)
+    }
     return kept
   } catch {
     return {}
@@ -222,23 +201,16 @@ function withoutUrlAttributes(held: Attributes): Attributes {
 }
 
 /**
- * Redacts the URL attributes of the span itself, into a copy. When that fails, the copy holds no
- * URL attribute.
+ * Redacts the URL attributes and the Redis statements of the span itself, into a copy. When that
+ * fails, the copy holds no attribute that a rule that is on would have rewritten.
  */
-function redactOwnUrls(span: EndingSpan): void {
+function redactOwnAttributes(span: EndingSpan, urls: boolean, redis: boolean): void {
   const held = span.attributes
   try {
-    let copy: Attributes | undefined
-    redactSpanUrlQuery({
-      attributes: held,
-      setAttribute: (key, value) => {
-        copy ??= { ...held }
-        copy[key] = value
-      }
-    })
-    if (copy !== undefined) replaceHeld(span, 'attributes', copy)
+    const writes = redactions(held, urls, redis, false)
+    if (writes.length > 0) replaceHeld(span, 'attributes', rewritten(held, writes))
   } catch {
-    replaceHeld(span, 'attributes', withoutUrlAttributes(held))
+    replaceHeld(span, 'attributes', withoutRewritable(held, urls, redis))
   }
 }
 
@@ -251,14 +223,9 @@ function redactedCarrier(
 ): Carrier {
   const held = carrier.attributes
   if (held === undefined) return carrier
-  const writes = [
-    ...(urls ? urlRedactions(held) : []),
-    ...(redis && (inRedis || declaresRedis(held)) ? statementRedactions(held) : [])
-  ]
+  const writes = redactions(held, urls, redis, inRedis)
   if (writes.length === 0) return carrier
-  const next: Attributes = { ...held }
-  for (const [key, value] of writes) next[key] = value
-  return { ...carrier, attributes: next }
+  return { ...carrier, attributes: rewritten(held, writes) }
 }
 
 /**
@@ -291,9 +258,9 @@ function redactCarriers(
  * Creates the span processor that redacts every span as it ends, whichever instrumentation made it.
  *
  * @param unsafe - The switches the host turned on; each rule stays on unless its own is `true`.
- * @returns A span processor that redacts the URL attributes of the span, of its events and of its
- *   links, and the Redis statements of its events and links. What the span holds is not altered: a
- *   redacted copy takes its place, so frozen input neither leaks nor makes `Span.end()` throw.
+ * @returns A span processor that redacts the URL attributes and the Redis statements of the span,
+ *   of its events and of its links. What the span holds is not altered: a redacted copy takes its
+ *   place, so frozen input neither leaks nor makes `Span.end()` throw.
  */
 export function createUrlQueryRedactor(unsafe: RedactionSwitches | undefined): SpanProcessor {
   const urls = unsafe?.disableUrlRedaction !== true
@@ -304,12 +271,12 @@ export function createUrlQueryRedactor(unsafe: RedactionSwitches | undefined): S
       try {
         // Read first: a copy that drops every attribute would also drop what declares Redis.
         const recorded = span.attributes
-        if (urls) redactOwnUrls(span)
+        redactOwnAttributes(span, urls, redis)
         redactCarriers(span, 'events', recorded, urls, redis)
         redactCarriers(span, 'links', recorded, urls, redis)
       } catch {
         // Whatever a span throws here, it is not exported and `Span.end()` does not throw.
-        apply(weakSetAdd, refusedSpans, [span])
+        refuseSpan(span)
       }
     },
     onEnd: () => undefined,

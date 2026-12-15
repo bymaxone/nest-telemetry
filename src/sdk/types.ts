@@ -34,7 +34,7 @@ export interface UnsafeOptions {
   readonly disableUrlRedaction?: true
   /**
    * Keeps Redis command arguments, `EVAL` and `EVALSHA` payloads included, in `db.query.text` and
-   * in the statements of events and links.
+   * in the statements of spans, events and links.
    */
   readonly disableRedisArgumentRedaction?: true
   /**

@@ -197,6 +197,92 @@ describe('span redaction through the real SDK', () => {
     expect(exported).not.toContain(SECRET)
   })
 
+  it.each(['db.system', 'db.system.name'])(
+    'cuts the statement a span records itself when it declares Redis in %s',
+    async (system) => {
+      // Scenario: a span written by hand, or by another Redis client, records the whole command in
+      // its own attributes; only the command name may leave. A SQL statement is left as recorded.
+      started = await startTelemetry({ env: {} })
+      recordSpan('own-redis', {
+        [system]: 'redis',
+        'db.statement': `SET session ${SECRET}`,
+        'db.query.text': `AUTH ${SECRET}`
+      })
+      recordSpan('own-sql', { [system]: 'postgresql', 'db.statement': 'SELECT 1' })
+      await started.shutdown()
+
+      expect(collector.bodies.join('\n')).not.toContain(SECRET)
+      const own = spanAttributes(collector.bodies[0] ?? '', 'own-redis')
+      expect(own['db.statement']).toBe('SET')
+      expect(own['db.query.text']).toBe('AUTH')
+      expect(spanAttributes(collector.bodies[0] ?? '', 'own-sql')['db.statement']).toBe('SELECT 1')
+    }
+  )
+
+  it('drops the Redis statement it cannot rewrite, and the events it cannot read', async () => {
+    // Scenario: an attribute that cannot be read stops the rewrite of a Redis span, and an event
+    // that cannot be read stops the rewrite of the events; neither may leave as recorded.
+    started = await startTelemetry({ env: {} })
+    const tracer = trace.getTracer('e2e')
+    const refuse = (): never => {
+      throw new Error('refused')
+    }
+    const own = tracer.startSpan('unreadable-redis', {
+      attributes: { 'db.system': 'redis', 'db.statement': `SET key ${SECRET}` }
+    })
+    const { attributes } = own as unknown as { attributes: object }
+    let reads = 0
+    Object.defineProperty(attributes, 'url.query', {
+      enumerable: true,
+      get: (): string => {
+        reads += 1
+        if (reads === 1) refuse()
+        return SECRET
+      }
+    })
+    const evented = tracer.startSpan('unreadable-event')
+    evented.addEvent('cache', { 'url.full': `/reset?token=${SECRET}` })
+    const { events } = evented as unknown as { events: object[] }
+    Object.defineProperty(events[0], 'attributes', { get: refuse, enumerable: true })
+
+    expect(() => {
+      own.end()
+      evented.end()
+    }).not.toThrow()
+    await started.shutdown()
+
+    const body = collector.bodies.join('\n')
+    expect(body).toContain('unreadable-redis')
+    expect(body).toContain('unreadable-event')
+    expect(body).not.toContain(SECRET)
+  })
+
+  it('drops the statement it cannot rewrite with the URL rule switched off', async () => {
+    // Scenario: the fallback removes what the Redis rule would have rewritten, and leaves the URL
+    // attributes the host chose to keep.
+    started = await startTelemetry({ env: {}, unsafe: { disableUrlRedaction: true } })
+    const span = trace.getTracer('e2e').startSpan('unreadable-statement', {
+      attributes: { 'db.system': 'redis', 'url.full': '/kept?x=1' }
+    })
+    const { attributes } = span as unknown as { attributes: object }
+    let reads = 0
+    Object.defineProperty(attributes, 'db.statement', {
+      enumerable: true,
+      get: (): string => {
+        reads += 1
+        if (reads === 1) throw new Error('refused')
+        return `SET key ${SECRET}`
+      }
+    })
+
+    span.end()
+    await started.shutdown()
+
+    const body = collector.bodies.join('\n')
+    expect(body).toContain('/kept?x=1')
+    expect(body).not.toContain(SECRET)
+  })
+
   it('redacts a URL attribute that cannot be written', async () => {
     // Scenario: one read-only property is enough for a write in place to fail.
     started = await startTelemetry({ env: {} })

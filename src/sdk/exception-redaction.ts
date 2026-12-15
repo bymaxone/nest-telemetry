@@ -10,8 +10,9 @@ import type { Attributes, AttributeValue, SpanStatus } from '@opentelemetry/api'
 import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 
 import { resolvedPromise } from './native-promise'
-import { isArray } from './primordials'
+import { isArray, reflectSet } from './primordials'
 import { REDACTED_QUERY_VALUE as REDACTED } from './redaction'
+import { refuseSpan } from './refused-spans'
 
 /** The ending of every V8 `JSON.parse` message that quotes its input. */
 const PARSE_ERROR_END = 'is not valid JSON'
@@ -171,7 +172,7 @@ function isFrame(line: string): boolean {
  */
 interface EndingSpan {
   status: SpanStatus
-  readonly events: Parameters<NonNullable<SpanProcessor['onEnding']>>[0]['events']
+  events: Parameters<NonNullable<SpanProcessor['onEnding']>>[0]['events']
 }
 
 /** A string without the input it quotes, a hole as it is, and nothing of what is not text. */
@@ -227,11 +228,16 @@ function redactAttributes(
 /**
  * Redacts the status message and the exception attributes of each event of a span. A new object
  * takes the place of the old one, so neither `setStatus` nor a write to what is held is relied on.
+ *
+ * @returns Whether the span and each event kept its new object; a setter can ignore a write.
  */
-function redactSpanText(span: EndingSpan, everyMessage: boolean): void {
+function redactSpanText(span: EndingSpan, everyMessage: boolean): boolean {
+  let kept = true
   const { code, message } = span.status
   if (message !== undefined && message !== '') {
-    span.status = { code, message: redactStatusMessage(message, everyMessage) }
+    const status = { code, message: redactStatusMessage(message, everyMessage) }
+    span.status = status
+    kept = span.status === status
   }
   for (const event of span.events) {
     const held = event.attributes
@@ -239,8 +245,11 @@ function redactSpanText(span: EndingSpan, everyMessage: boolean): void {
     const stack = held['exception.stacktrace']
     const recorded = held['exception.message']
     if (stack === undefined && recorded === undefined) continue
-    event.attributes = redactAttributes(held, stack, recorded, everyMessage)
+    const attributes = redactAttributes(held, stack, recorded, everyMessage)
+    event.attributes = attributes
+    kept &&= event.attributes === attributes
   }
+  return kept
 }
 
 /** Runs one step of the fallback; what it throws must not reach the caller of `Span.end()`. */
@@ -252,9 +261,22 @@ function attempt(step: () => void): void {
   }
 }
 
+/** Whether a span is seen to hold no exception text: no event, and no status message of its own. */
+function holdsNoText(span: EndingSpan): boolean {
+  try {
+    const { message } = span.status
+    return (
+      (message === undefined || message === '' || message === REDACTED) && span.events.length === 0
+    )
+  } catch {
+    return false
+  }
+}
+
 /**
  * Fails closed: removes every event and the text of the status. An error status says `[redacted]`
- * in place of its message; any other status is left without one.
+ * in place of its message; any other status is left without one. A list that cannot be emptied is
+ * replaced, and a span that still holds either afterwards is refused, so it is not exported.
  */
 function dropExceptionText(span: EndingSpan): void {
   attempt(() => {
@@ -265,13 +287,18 @@ function dropExceptionText(span: EndingSpan): void {
   attempt(() => {
     span.events.length = 0
   })
+  attempt(() => {
+    if (span.events.length !== 0) reflectSet(span, 'events', [])
+  })
+  if (!holdsNoText(span)) refuseSpan(span)
 }
 
 /**
  * Creates the span processor that redacts the exception text of every span as it ends: the status
  * message and the `exception.message` and `exception.stacktrace` of each event. The type of the
  * exception is not touched. When the redaction itself fails, every event of the span is removed,
- * the message of an error status is replaced and any other status loses its message. A span altered to refuse those two writes keeps what it held.
+ * the message of an error status is replaced and any other status loses its message. A span that
+ * still holds either afterwards is not exported.
  *
  * It uses `onEnding`, which `@opentelemetry/sdk-trace` marks experimental.
  *
@@ -283,7 +310,7 @@ export function createExceptionTextRedactor(everyMessage: boolean): SpanProcesso
     onStart: () => undefined,
     onEnding: (span): void => {
       try {
-        redactSpanText(span, everyMessage)
+        if (!redactSpanText(span, everyMessage)) dropExceptionText(span)
       } catch {
         dropExceptionText(span)
       }
