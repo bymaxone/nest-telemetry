@@ -139,18 +139,23 @@ const SELECTOR_KEY = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/
 /** Longest selector value. */
 const SELECTOR_VALUE_MAX = 256
 
-/** One code point that is neither printable ASCII (32 to 126) nor 128 and above: a code below 32 or 127. */
-const CONTROL_CHARACTER = /[^\u0020-\u007e\u0080-\u{10ffff}]/u
+/**
+ * One code point that is not allowed in a single-line text: a code below 32, 127, or a lone surrogate.
+ * A pair is one code point under the `u` flag and stays allowed, as does U+FFFD.
+ */
+const UNSAFE_CHARACTER = /[^\u0020-\u007e\u0080-\ud7ff\ue000-\u{10ffff}]/u
 
 /**
- * Whether a text holds a control character. The class is written as what is allowed, since a control
- * character in a pattern is a lint error and a suppression is not allowed.
+ * Whether a text cannot be sent as one distinct single-line value: it holds a control character or an
+ * unpaired surrogate. UTF-8 turns each lone surrogate into U+FFFD, so two texts that differ only in
+ * one would reach the trace store as the same query. The class is written as what is allowed, since a
+ * control character in a pattern is a lint error and a suppression is not allowed.
  *
  * @param text - The text to scan.
- * @returns True for a code below 32 or equal to 127.
+ * @returns True for a code below 32, 127, or a surrogate that is not half of a pair.
  */
-export function hasControlCharacter(text: string): boolean {
-  return CONTROL_CHARACTER.test(text)
+export function isUnsafeText(text: string): boolean {
+  return UNSAFE_CHARACTER.test(text)
 }
 
 /**
@@ -214,7 +219,7 @@ function resolveStoreUrl(value: unknown): string | undefined {
  */
 function resolveAuthorization(value: unknown): string | undefined {
   if (value === undefined) return undefined
-  if (typeof value !== 'string' || value === '' || hasControlCharacter(value)) {
+  if (typeof value !== 'string' || value === '' || isUnsafeText(value)) {
     refuse('authorization', 'must be a non-empty single-line string')
   }
   return value
@@ -267,7 +272,7 @@ function resolveSelector(value: unknown): Readonly<Record<string, string>> {
       typeof entry !== 'string' ||
       entry === '' ||
       entry.length > SELECTOR_VALUE_MAX ||
-      hasControlCharacter(entry)
+      isUnsafeText(entry)
     ) {
       refuse('selector', 'has a value that is not a short single-line string')
     }

@@ -8,7 +8,7 @@
  * by an AND, would be answered by a span outside the scope and leak it.
  */
 import { NativeSet, entries, isArray, isInteger, keys } from '../sdk/primordials'
-import { hasControlCharacter, type ResolvedAdminOptions } from './admin-options'
+import { isUnsafeText, type ResolvedAdminOptions } from './admin-options'
 import { isFiniteValue, isIntegerValue } from './number-guards'
 import { ceil, floor, min } from './primordials'
 import { TraceQueryException } from './trace-query.exception'
@@ -89,7 +89,7 @@ function joinConditions(conditions: readonly string[]): string {
 /**
  * Escapes a value for a double-quoted TraceQL string.
  *
- * @param value - The text; control characters are refused before this runs.
+ * @param value - The text; control characters and lone surrogates are refused before this runs.
  * @returns The text with a backslash and a double quote escaped.
  */
 export function escapeTraceQlString(value: string): string {
@@ -131,7 +131,7 @@ function exceeded(parameter: string): TraceQueryException {
  * @returns The text.
  */
 function readText(parameter: string, value: unknown, max: number): string {
-  if (typeof value !== 'string' || value === '' || hasControlCharacter(value)) {
+  if (typeof value !== 'string' || value === '' || isUnsafeText(value)) {
     throw invalid(parameter)
   }
   if (value.length > max) throw exceeded(parameter)

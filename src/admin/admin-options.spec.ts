@@ -4,12 +4,7 @@
  */
 import { runInNewContext } from 'node:vm'
 
-import {
-  ADMIN_DEFAULTS,
-  ADMIN_CEILINGS,
-  hasControlCharacter,
-  resolveAdminOptions
-} from './admin-options'
+import { ADMIN_DEFAULTS, ADMIN_CEILINGS, isUnsafeText, resolveAdminOptions } from './admin-options'
 
 describe('resolveAdminOptions', () => {
   it('applies every default when nothing is given and leaves the store unset', () => {
@@ -259,7 +254,7 @@ describe('numeric option refusals', () => {
   )
 })
 
-describe('hasControlCharacter', () => {
+describe('isUnsafeText', () => {
   it.each([
     ['', false],
     ['a', false],
@@ -272,12 +267,63 @@ describe('hasControlCharacter', () => {
     ['ab\u0000', true],
     ['a\nb', true],
     ['\u{1F600}', false],
-    ['\ud800', false],
+    ['\ud800', true],
+    ['\udbff', true],
+    ['\udc00', true],
+    ['\udfff', true],
+    ['a\ud83d', true],
+    ['\ude00b', true],
+    ['\ud83d\ud83d\ude00', true],
+    ['\ude00\ud83d', true],
+    ['\ud83d\ude00', false],
+    ['\ud7ff', false],
+    ['\ue000', false],
+    ['\ufffd', false],
+    ['a\ufffdb', false],
     ['\u{10ffff}', false],
     ['ok\u007fok', true]
   ])('classifies %j', (text, expected) => {
-    // Scenario: codes below 32 and 127 are control characters; 32 and 126 are not.
-    expect(hasControlCharacter(text)).toBe(expected)
+    // Scenario: codes below 32 and 127 are control characters and a lone surrogate is ill-formed
+    // UTF-16, which UTF-8 turns into U+FFFD; a pair, a neighbour of the surrogate range and U+FFFD
+    // itself are well formed and stay accepted.
+    expect(isUnsafeText(text)).toBe(expected)
+  })
+
+  it('refuses exactly the texts with a control character or a lone surrogate, over a seeded sweep', () => {
+    // Scenario: the rule is judged by a UTF-8 round trip, not by its own regex: a text the rule
+    // lets through comes back unchanged, so it cannot share its bytes with another text.
+    const units = [
+      'a',
+      ' ',
+      '~',
+      '\u0000',
+      '\u007f',
+      '\u0080',
+      '\ud7ff',
+      '\ud800',
+      '\udbff',
+      '\udc00',
+      '\udfff',
+      '\ue000',
+      '\ufffd',
+      '\ud83d\ude00'
+    ]
+    let state = 20_261_215
+    const next = (): number => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      return state
+    }
+    let refused = 0
+    for (let round = 0; round < 2000; round += 1) {
+      let text = ''
+      for (let index = next() % 7; index > 0; index -= 1) text += units[next() % units.length]
+      const hasControl = Array.from(text).some((ch) => ch.charCodeAt(0) < 32 || ch === '\u007f')
+      const survivesUtf8 = Buffer.from(text, 'utf8').toString('utf8') === text
+      const expected = hasControl || !survivesUtf8
+      expect(isUnsafeText(text)).toBe(expected)
+      if (expected) refused += 1
+    }
+    expect(refused).toBeGreaterThan(200)
   })
 })
 
@@ -336,11 +382,37 @@ describe('selector refusals', () => {
     expect(resolveAdminOptions({ selector: { [key]: 'x' } }).selector).toEqual({ [key]: 'x' })
   })
 
-  it.each([5, '', 'a\nb', 'a\u007fb', 'a'.repeat(257)])('refuses the value %j', (value) => {
-    // Scenario: a value is a short single-line string.
-    expect(refusalOf({ selector: { a: value } })).toBe(
-      `${PREFIX}selector has a value that is not a short single-line string`
-    )
+  it.each([5, '', 'a\nb', 'a\u007fb', 'a'.repeat(257), 't\ud800', 't\udc00', '\ud83d', 'x\ude00y'])(
+    'refuses the value %j',
+    (value) => {
+      // Scenario: a value is a short single-line string.
+      expect(refusalOf({ selector: { a: value } })).toBe(
+        `${PREFIX}selector has a value that is not a short single-line string`
+      )
+    }
+  )
+
+  it('accepts U+FFFD and a surrogate pair as two distinct well-formed values', () => {
+    // Scenario: only an unpaired surrogate is refused; U+FFFD and an emoji are real characters.
+    expect(resolveAdminOptions({ selector: { a: 't\ufffd' } }).selector).toEqual({ a: 't\ufffd' })
+    expect(resolveAdminOptions({ selector: { a: 't\u{1F600}' } }).selector).toEqual({
+      a: 't\u{1F600}'
+    })
+  })
+
+  it('never resolves two selector values that differ only in a lone surrogate', () => {
+    // Scenario: the query goes to the store as UTF-8, where each lone surrogate becomes U+FFFD, so
+    // t+U+D800, t+U+DC00 and t+U+FFFD would be one query. Only the real character may resolve.
+    const variants = ['\ud800', '\udbff', '\udc00', '\udfff', '\ufffd']
+    const resolved = variants.filter((tail) => {
+      try {
+        resolveAdminOptions({ selector: { tenant: `t${tail}` } })
+        return true
+      } catch {
+        return false
+      }
+    })
+    expect(resolved).toEqual(['\ufffd'])
   })
 
   it('accepts a value of exactly 256 characters', () => {
@@ -354,6 +426,8 @@ describe('remaining option refusals', () => {
   it.each([
     ['authorization', 'a\r\nb', 'must be a non-empty single-line string'],
     ['authorization', '', 'must be a non-empty single-line string'],
+    ['authorization', 'Bearer \ud800', 'must be a non-empty single-line string'],
+    ['authorization', '\udc00', 'must be a non-empty single-line string'],
     ['authorization', 5, 'must be a non-empty single-line string'],
     ['retentionHours', 0, 'must be a positive integer'],
     ['retentionHours', -3, 'must be a positive integer'],

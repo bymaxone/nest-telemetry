@@ -99,6 +99,21 @@ describe('parseSearchQuery', () => {
     }
   })
 
+  it('refuses a lone surrogate in a text and keeps U+FFFD and a pair', () => {
+    // Scenario: the store is asked over UTF-8, where a lone surrogate becomes U+FFFD, so svc+U+D800,
+    // svc+U+DC00 and svc+U+FFFD would be one query. Only a well-formed text is sent.
+    for (const key of ['name', 'service'] as const) {
+      for (const text of ['svc\ud800', 'svc\udc00', '\ud83d', 'a\ude00b']) {
+        const error = failure(() => parseSearchQuery({ ...base, [key]: text }, options))
+        expect(error?.code).toBe('telemetry.invalid_query')
+        expect(error?.getResponse()).toMatchObject({ details: { parameter: key } })
+      }
+      for (const text of ['svc\ufffd', 'svc\u{1F600}']) {
+        expect(failure(() => parseSearchQuery({ ...base, [key]: text }, options))).toBeUndefined()
+      }
+    }
+  })
+
   it('refuses a text that is empty, too long or not a string', () => {
     // Scenario: name and service are short non-empty strings.
     expect(failure(() => parseSearchQuery({ ...base, name: '' }, options))?.code).toBe(
