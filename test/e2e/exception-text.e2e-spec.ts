@@ -625,6 +625,28 @@ describe('the arguments a Redis error reply repeats', () => {
     expect(redis).toContain("wrong number of arguments for '[redacted]'")
   })
 
+  it('leave nothing of an argument that holds the words of a parse message', async () => {
+    // Scenario: a cached error body is the value of a mistyped command, so both cuts match the reply.
+    // Neither can tell where the other's data ends, and only the frames remain.
+    const error = new Error(reply.replace("'k'", "'is not valid JSON'"))
+
+    await redisAndOwn({}, 'db.system', error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain('Error: [redacted]')
+    expect(redis).toContain('\\n    at ')
+  })
+
+  it('keep the ending of a parse message that repeats no arguments', async () => {
+    // Scenario: a Redis span whose own error is a parse error is redacted as on any other span.
+    await redisAndOwn({}, 'db.system', parseError(SECRET) as Error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain('[redacted] is not valid JSON')
+  })
+
   it('stay when the host keeps Redis arguments', async () => {
     // Scenario: the host that asked for command arguments on spans gets the reply as written.
     await redisAndOwn(
