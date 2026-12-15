@@ -10,6 +10,8 @@ heading here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### Changed
 
 - The trace query surface refuses a lone (unpaired) surrogate in a selector value, in the
@@ -971,6 +973,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.3.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.3.0
 [1.2.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.2.0
 [1.1.5]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.5
 [1.1.4]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.4
