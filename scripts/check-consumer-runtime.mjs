@@ -23,7 +23,7 @@
  *    reads a count the exporter keeps and imports no OpenTelemetry package itself, and `@prometheus-io/client`
  *    requires the API on its own.
  * 4. Every entry exports the names its subpath promises.
- * 5. No file of the tarball outside `dist/observability` names `@bymax-one/nest-core`.
+ * 5. No file under `dist/` outside `dist/observability` names `@bymax-one/nest-core`.
  *
  * Entry points are separate bundles, so a module reached from two of them by a
  * relative path is copied into each, and a copied class is a different injection

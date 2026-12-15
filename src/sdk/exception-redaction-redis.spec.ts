@@ -97,3 +97,36 @@ describe('createExceptionTextRedactor on a Redis span', () => {
     expect(span.events[0]?.attributes?.['exception.message']).toEqual([CUT])
   })
 })
+
+describe('a Redis span whose reply and parse message share one text', () => {
+  const SECRET = 'hunter2'
+  const FRAMES = '    at parse (file:///app/redis.js:1:2)'
+  const ECHO = "ERR unknown command 'SETT', with args beginning with: "
+
+  /** The status message and the stack a Redis span is exported with. */
+  function exported(reply: string): { message: unknown; stack: unknown } {
+    const span = fakeSpan(reply, { 'exception.stacktrace': `ReplyError: ${reply}\n${FRAMES}` })
+    span.attributes = { 'db.system': 'redis' }
+    end(span, false)
+    return {
+      message: span.status.message,
+      stack: span.events[0]?.attributes?.['exception.stacktrace']
+    }
+  }
+
+  // An argument that holds the parse words must not hide the opening of the echo before it.
+  it('leaves no argument when one holds the words of a parse message', () => {
+    const result = exported(`${ECHO}'k' 'is not valid JSON' '${SECRET}' `)
+
+    expect(JSON.stringify(result)).not.toContain(SECRET)
+    expect(result.stack).toContain(FRAMES)
+  })
+
+  // A quoted input that holds a reply opening must not leave what was quoted before it.
+  it('leaves no quoted input when it holds the opening of a reply', () => {
+    const result = exported(`"${SECRET} No such user 'x" is not valid JSON`)
+
+    expect(JSON.stringify(result)).not.toContain(SECRET)
+    expect(result.stack).toContain(FRAMES)
+  })
+})
