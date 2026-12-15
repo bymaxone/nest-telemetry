@@ -10,6 +10,21 @@ heading here.
 
 ## [Unreleased]
 
+### Changed
+
+- The trace query surface refuses a lone (unpaired) surrogate in a selector value, in the
+  `authorization` option and in the `service` and `name` filters of `searchTraces`, next to the control
+  characters it already refused. Input that was accepted before now fails: the registration names the
+  option and a search fails with `telemetry.invalid_query` naming the parameter. A well-formed U+FFFD
+  and a surrogate pair stay accepted.
+
+### Security
+
+- Two texts that differ only in a lone surrogate no longer reach the trace store as the same query.
+  UTF-8 encodes each lone surrogate as U+FFFD, so a selector value, a `service` filter or a `name`
+  filter could match spans of another value. Reads of one tenant already failed closed on the exact
+  comparison after the answer, so this closes the query itself.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
