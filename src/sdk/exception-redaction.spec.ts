@@ -733,6 +733,28 @@ describe('a span that refuses redaction of its exception text', () => {
     expect(isExported(span)).toBe(true)
   })
 
+  it('empties the list of events in place, and the span keeps that list', () => {
+    // Scenario: whoever else holds the list sees no exception text in it either.
+    const span = fakeSpan('hunter2', unreadable())
+    const held = span.events
+
+    end(span, true)
+
+    expect(span.events).toBe(held)
+    expect(held).toEqual([])
+  })
+
+  it('empties the events of a span that takes no other list, and is exported', () => {
+    // Scenario: the property is read-only, so only the list it holds can be emptied.
+    const span = fakeSpan('hunter2', unreadable())
+    Object.defineProperty(span, 'events', { writable: false })
+
+    end(span, true)
+
+    expect(span.events).toEqual([])
+    expect(isExported(span)).toBe(true)
+  })
+
   it.each([undefined, '', '[redacted]'])(
     'is exported when its status cannot be written but holds only %j',
     (message) => {
