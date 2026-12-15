@@ -10,13 +10,13 @@ const mockSdkInstance = {
   start: jest.fn<void, []>(),
   shutdown: jest.fn<Promise<void>, []>()
 }
-const mockNodeSdk = jest.fn((..._args: unknown[]) => mockSdkInstance)
+const mockNodeSdk = jest.fn((..._args: [Record<string, unknown>]) => mockSdkInstance)
 
 jest.mock('./winston-transport', () => ({
   warnAboutMissingWinstonTransport: (): undefined => undefined
 }))
 jest.mock('@opentelemetry/sdk-node', () => ({
-  NodeSDK: function (...args: unknown[]): typeof mockSdkInstance {
+  NodeSDK: function (...args: [Record<string, unknown>]): typeof mockSdkInstance {
     return mockNodeSdk(...args)
   }
 }))
@@ -76,7 +76,7 @@ describe('startTelemetry Redis argument opt-out', () => {
       env: {},
       unsafe: disable ? { disableRedisArgumentRedaction: true } : {}
     })
-    const [options] = mockNodeSdk.mock.calls[0] as unknown as [Record<string, unknown>]
+    const [[options]] = mockNodeSdk.mock.calls as [[Record<string, unknown>]]
     const [redactor] = options['spanProcessors'] as { onEnding(span: object): void }[]
     const span = {
       attributes: { 'db.system': 'redis' },
