@@ -22,8 +22,7 @@ heading here.
 
 - Two texts that differ only in a lone surrogate no longer reach the trace store as the same query.
   UTF-8 encodes each lone surrogate as U+FFFD, so a selector value, a `service` filter or a `name`
-  filter could match spans of another value. Reads of one tenant already failed closed on the exact
-  comparison after the answer, so this closes the query itself.
+  filter could match spans of another value.
 
 ## [1.2.0] - 2026-12-15
 
