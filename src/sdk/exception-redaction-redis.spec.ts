@@ -1,0 +1,99 @@
+/**
+ * @fileoverview Pins that the arguments a Redis error reply repeats leave the text of a Redis
+ * span, and that the same text on any other span stays.
+ * @layer sdk
+ */
+import type { Attributes, SpanStatus } from '@opentelemetry/api'
+
+import { createExceptionTextRedactor } from './exception-redaction'
+
+/** What the processor reads and writes of a span. */
+interface FakeSpan {
+  attributes: Attributes
+  status: SpanStatus
+  readonly events: { attributes?: Attributes }[]
+  setStatus(status: SpanStatus): void
+}
+
+/** A span with a status message and one event per set of attributes. */
+function fakeSpan(message: unknown, ...events: Attributes[]): FakeSpan {
+  const span = {
+    attributes: {} as Attributes,
+    status: { code: 2, message } as SpanStatus,
+    events: events.map((attributes) => ({ attributes })),
+    setStatus(status: SpanStatus): void {
+      span.status = status
+    }
+  }
+  return span
+}
+
+/** Runs a span through the processor's ending hook. */
+function end(span: FakeSpan, everyMessage: boolean): void {
+  const processor = createExceptionTextRedactor(everyMessage, false)
+  processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
+}
+
+describe('createExceptionTextRedactor on a Redis span', () => {
+  const REPLY = "ERR unknown command 'SETT', with args beginning with: 'k' 'hunter2' "
+  const CUT = "ERR unknown command 'SETT', with args beginning with: [redacted]"
+  const REDIS_FRAMES = '    at parse (file:///app/redis.js:1:2)'
+
+  /** A span that records the reply as status, exception message and stack. */
+  function replySpan(system: Attributes): FakeSpan {
+    const span = fakeSpan(REPLY, {
+      'exception.type': 'ReplyError',
+      'exception.message': REPLY,
+      'exception.stacktrace': `ReplyError: ${REPLY}\n${REDIS_FRAMES}`
+    })
+    span.attributes = system
+    return span
+  }
+
+  // Both names of the database system mark the span, and all three texts lose the arguments.
+  it.each(['db.system', 'db.system.name'])('cuts the echoed arguments under %s', (key) => {
+    const span = replySpan({ [key]: 'redis' })
+
+    end(span, false)
+
+    expect(span.status.message).toBe(CUT)
+    expect(span.events[0]?.attributes).toEqual({
+      'exception.type': 'ReplyError',
+      'exception.message': CUT,
+      'exception.stacktrace': `ReplyError: ${CUT}\n${REDIS_FRAMES}`
+    })
+  })
+
+  // A span of the application's own, with the same text, is not a Redis span and stays.
+  it.each([{}, { 'db.system': 'postgresql' }])(
+    'leaves the text of a span with %j',
+    (attributes) => {
+      const span = replySpan(attributes)
+
+      end(span, false)
+
+      expect(span.status.message).toBe(REPLY)
+      expect(span.events[0]?.attributes?.['exception.message']).toBe(REPLY)
+    }
+  )
+
+  // The host that keeps Redis arguments keeps the ones a reply repeats.
+  it('leaves the arguments when the host keeps Redis arguments', () => {
+    const span = replySpan({ 'db.system': 'redis' })
+    const processor = createExceptionTextRedactor(false, true)
+
+    processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
+
+    expect(span.status.message).toBe(REPLY)
+  })
+
+  // A list of texts is cleaned member by member.
+  it('cuts each text of a list', () => {
+    const span = fakeSpan('', { 'exception.message': [REPLY] })
+    span.attributes = { 'db.system': 'redis' }
+
+    end(span, false)
+
+    expect(span.events[0]?.attributes?.['exception.message']).toEqual([CUT])
+  })
+})

@@ -15,6 +15,10 @@ allowBuilds:
   # only fetches optional tooling that neither the library nor its tests use.
   protobufjs: false
 
+# Our own core package, pinned by the devDependency the capability drift spec reads.
+minimumReleaseAgeExclude:
+  - '@bymax-one/nest-core@1.8.3'
+
 # Forced versions for vulnerable transitive dev dependencies. These live here and NOT in
 # package.json: pnpm 11 no longer reads the `pnpm` field of package.json.
 overrides:

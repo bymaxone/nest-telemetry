@@ -444,6 +444,26 @@
     "count": 4,
     "class": "guarded"
   },
+  "src/sdk/redis-reply.ts|method|.includes": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-reply.ts|method|.replace": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-reply.ts|method|.slice": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-reply.ts|method|.split": {
+    "count": 1,
+    "class": "guarded"
+  },
+  "src/sdk/redis-reply.ts|method|.test": {
+    "count": 1,
+    "class": "guarded"
+  },
   "src/sdk/redis-statement.ts|iterate|new-Set": {
     "count": 1,
     "class": "guarded",
