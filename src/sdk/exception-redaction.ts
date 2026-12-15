@@ -182,17 +182,15 @@ interface EndingSpan {
 type TextCleaner = (text: string) => string
 
 /**
- * The text of a Redis span, which also loses the arguments an error reply repeats. The two cuts run
- * on the reply first: the parse one would remove the opening that the other looks for. A text that
- * holds both an echo and the words of a parse message keeps neither, since neither cut can tell
- * where the other's data ends.
+ * The text of a Redis span, which also loses the arguments an error reply repeats. Each cut reads the
+ * text as it came, since the parse one would remove the opening that the other looks for. A text that
+ * both would change keeps only its class name and frames, since neither cut can tell where the
+ * other's data ends.
  */
 function cleanRedisText(text: string): string {
   const cut = cutRedisEcho(text)
-  if (cut === text) return redactParseErrorText(text)
-  return text.includes(PARSE_ERROR_END)
-    ? redactStackText(text, undefined)
-    : redactParseErrorText(cut)
+  const parsed = redactParseErrorText(text)
+  return cut === text ? parsed : parsed === text ? cut : redactStackText(text, undefined)
 }
 
 /** A cleaned string, a hole as it is, and nothing of what is not text. */

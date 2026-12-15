@@ -129,4 +129,11 @@ describe('a Redis span whose reply and parse message share one text', () => {
     expect(JSON.stringify(result)).not.toContain(SECRET)
     expect(result.stack).toContain(FRAMES)
   })
+
+  // With no echo to cut, the parse message is redacted as on any other span.
+  it('keeps the ending of a parse message that holds no echo', () => {
+    const result = exported(`"${SECRET}" is not valid JSON`)
+
+    expect(result.message).toBe('[redacted] is not valid JSON')
+  })
 })
