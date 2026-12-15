@@ -10,6 +10,33 @@ heading here.
 
 ## [Unreleased]
 
+### Added
+
+- `TelemetryModule` registers a capability contributor that `@bymax-one/nest-core` collects when its
+  `capabilities.enabled` option is on. It reports `telemetry`, whether the SDK of this library is
+  started at that moment, and nothing else. `@bymax-one/nest-telemetry/nest` exports
+  `BYMAX_TELEMETRY_CAPABILITIES`. The entry imports no core package, so it loads without one.
+
+### Changed
+
+- The optional peer `@bymax-one/nest-core` is raised from `^1.8.0` to `^1.8.2`, a raised peer floor within 1.x. `./capabilities` first ships in core 1.8.2, and a core below it has no capability collector.
+
+### Security
+
+- On a Redis span, the arguments that a recognised Redis error reply repeats are cut from the status
+  message, `exception.message` and `exception.stacktrace`, to the end of the text. The error code and
+  the command stay; the frames that follow the echo go, since a line written like a frame cannot be
+  told from an argument that holds one. A text that the `JSON.parse` removal also changes keeps at most
+  its error class name. `unsafe.disableRedisArgumentRedaction` keeps them.
+
+### Apply to a derived backend
+
+- New export `BYMAX_TELEMETRY_CAPABILITIES` from `./nest`. Nothing to wire.
+- With the core package's `capabilities.enabled` on, remove any contributor of your own that claims
+  `telemetry` or `telemetry.*`: at boot the core package refuses two contributors of that segment.
+- The optional peer `@bymax-one/nest-core` is now `^1.8.2`; install 1.8.2 or later where you use it (see Changed).
+- A Redis span whose recognised error reply repeated arguments now reads `[redacted]` there.
+
 ## [1.1.5] - 2026-12-15
 
 ### Security

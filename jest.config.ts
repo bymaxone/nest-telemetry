@@ -1,8 +1,12 @@
 import type { Config } from 'jest'
 
+import manifest from './package.json' with { type: 'json' }
+
 const config: Config = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // What the build writes into the sources, as `tsup.config.ts` does.
+  globals: { __PACKAGE_VERSION__: manifest.version },
   rootDir: 'src',
   testMatch: ['**/*.spec.ts', '**/*.test.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],

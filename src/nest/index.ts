@@ -6,4 +6,5 @@ export {
   TelemetryShutdownHook
 } from './telemetry-shutdown.hook'
 export type { ITelemetryErrorLogger } from './telemetry-shutdown.hook'
+export { BYMAX_TELEMETRY_CAPABILITIES } from './telemetry-capabilities'
 export { TelemetryModule } from './telemetry.module'

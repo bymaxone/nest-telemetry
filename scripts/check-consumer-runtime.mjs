@@ -23,6 +23,7 @@
  *    reads a count the exporter keeps and imports no OpenTelemetry package itself, and `@prometheus-io/client`
  *    requires the API on its own.
  * 4. Every entry exports the names its subpath promises.
+ * 5. No file under `dist/` outside `dist/observability` names `@bymax-one/nest-core`.
  *
  * Entry points are separate bundles, so a module reached from two of them by a
  * relative path is copied into each, and a copied class is a different injection
@@ -49,6 +50,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { coreImportFailures } from './core-free-entries.mjs'
 import { runInstrumentationProofs } from './runtime-instrumentation-proofs.mjs'
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -147,7 +149,8 @@ const PROBES = [
         'TelemetryModule',
         'TelemetryShutdownHook',
         'TELEMETRY_LOGGER',
-        'TELEMETRY_FLUSH_FAILED_KEY'
+        'TELEMETRY_FLUSH_FAILED_KEY',
+        'BYMAX_TELEMETRY_CAPABILITIES'
       ]
     },
     calls: []
@@ -308,6 +311,11 @@ try {
   const packageDir = join(consumerDir, 'node_modules', packageName)
   mkdirSync(packageDir, { recursive: true })
   run('tar', ['-xzf', tarball, '-C', packageDir, '--strip-components=1'])
+
+  const coreFailures = coreImportFailures(join(packageDir, 'dist'))
+  for (const failure of coreFailures) console.error(`  ✗ ${failure}`)
+  if (coreFailures.length > 0) failed = true
+  else console.log('  ✓ only ./observability names @bymax-one/nest-core')
 
   writeFileSync(
     join(consumerDir, 'package.json'),

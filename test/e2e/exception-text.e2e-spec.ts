@@ -555,3 +555,124 @@ describe('a span that refuses redaction of its exception text', () => {
     expect(leaked()).toEqual([])
   })
 })
+
+/** Ends one span with the error, under the given database system, and one of the application's own. */
+async function redisAndOwn(options: TelemetryOptions, system: string, error: Error): Promise<void> {
+  const started = await startTelemetry({ env: {}, ...options })
+  const tracer = trace.getTracer('e2e')
+  for (const [name, attributes] of [
+    ['redis', { [system]: 'redis' }],
+    ['own', {}]
+  ] as const) {
+    const span = tracer.startSpan(name, { attributes })
+    span.recordException(error)
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error.message })
+    span.end()
+  }
+  await started.shutdown()
+}
+
+/** The exported span of a name, as its JSON text. */
+function exportedSpan(name: string): string {
+  const spans = collector.bodies.flatMap((body) =>
+    (
+      JSON.parse(body) as { resourceSpans: { scopeSpans: { spans: ExportedSpan[] }[] }[] }
+    ).resourceSpans.flatMap((resource) => resource.scopeSpans.flatMap((scope) => scope.spans))
+  )
+  return JSON.stringify(spans.find((span) => span.name === name))
+}
+
+describe('the arguments a Redis error reply repeats', () => {
+  const reply = `ERR unknown command 'SETT', with args beginning with: 'k' '${SECRET}' `
+
+  it.each(['db.system', 'db.system.name'])(
+    'leave the span marked by %s, and no other span',
+    async (system) => {
+      // Scenario: a mistyped command fails and the server repeats its arguments, a password among
+      // them. The Redis span keeps the code and the command; the application's own span, which the
+      // host wrote with the same text, keeps it all.
+      await redisAndOwn({}, system, new Error(reply))
+
+      const redis = exportedSpan('redis')
+      expect(redis).not.toContain(SECRET)
+      expect(redis).toContain("ERR unknown command 'SETT', with args beginning with: [redacted]")
+      expect(redis).toContain('Error: ERR unknown command')
+      expect(exportedSpan('own')).toContain(SECRET)
+    }
+  )
+
+  it('leave no closing sentence of a subcommand reply', async () => {
+    // Scenario: a password sent where a subcommand goes is cut, and so is the sentence after it,
+    // which nothing tells from an argument that the length limit of an attribute cut short.
+    const error = new Error(`ERR unknown subcommand '${SECRET}'. Try ACL HELP.`)
+
+    await redisAndOwn({}, 'db.system', error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain("unknown subcommand '[redacted]'")
+    expect(redis).not.toContain('Try ACL HELP')
+  })
+
+  it('leave nothing after the echo of a reply with no closing sentence', async () => {
+    // Scenario: the server names the argument last, so the whole rest of the line goes.
+    const error = new Error(`ERR Unknown subcommand or wrong number of arguments for '${SECRET}'`)
+
+    await redisAndOwn({}, 'db.system', error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain("wrong number of arguments for '[redacted]'")
+  })
+
+  it('leave nothing of an argument that holds the words of a parse message', async () => {
+    // Scenario: a cached error body is the value of a mistyped command, so both cuts match the reply.
+    // Neither can tell where the other's data ends, so only the class name remains.
+    const error = new Error(reply.replace("'k'", "'is not valid JSON'"))
+
+    await redisAndOwn({}, 'db.system', error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain('Error: [redacted]')
+    expect(redis).not.toContain('\\n    at ')
+  })
+
+  it.each([
+    ['an echo whose argument holds a frame-like line', `ERR No such user 'a\n    at ${SECRET}:1:2`],
+    [
+      'a parse message cut before its ending',
+      `Unexpected token 'x', "${SECRET}\n    at ${SECRET}:1:2`
+    ],
+    [
+      'a cut parse message that holds an echo opening',
+      `Unexpected token 'x', "No such user '\n    at ${SECRET}:1:2`
+    ]
+  ])('leave no frame-like line of %s', async (_shape, text) => {
+    // Scenario: whoever chose the arguments chose a line written like a frame, in the text of an
+    // error whose cut would otherwise keep the lines that follow.
+    await redisAndOwn({}, 'db.system', new Error(text))
+
+    expect(exportedSpan('redis')).not.toContain(SECRET)
+  })
+
+  it('keep the ending of a parse message that repeats no arguments', async () => {
+    // Scenario: a Redis span whose own error is a parse error is redacted as on any other span.
+    await redisAndOwn({}, 'db.system', parseError(SECRET) as Error)
+
+    const redis = exportedSpan('redis')
+    expect(redis).not.toContain(SECRET)
+    expect(redis).toContain('[redacted] is not valid JSON')
+  })
+
+  it('stay when the host keeps Redis arguments', async () => {
+    // Scenario: the host that asked for command arguments on spans gets the reply as written.
+    await redisAndOwn(
+      { unsafe: { disableRedisArgumentRedaction: true } },
+      'db.system',
+      new Error(reply)
+    )
+
+    expect(exportedSpan('redis')).toContain(SECRET)
+  })
+})

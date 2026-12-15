@@ -387,7 +387,10 @@ function buildSdk(
     spanProcessors: [
       // Ordered before the batch processor, so each span is redacted before it is exported.
       // The exception text redactor has no opt-out for the input a parse error quotes.
-      createExceptionTextRedactor(options.redactExceptionText ?? env.redactExceptionText),
+      createExceptionTextRedactor(
+        options.redactExceptionText ?? env.redactExceptionText,
+        unsafe?.disableRedisArgumentRedaction === true
+      ),
       createUrlQueryRedactor(unsafe),
       withholdRefusedSpans(
         new sdkTrace.BatchSpanProcessor({

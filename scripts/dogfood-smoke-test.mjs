@@ -201,7 +201,7 @@ try {
       '@nestjs/common': '^12.6.0',
       '@nestjs/core': '^12.6.0',
       // The two optional peers `./observability` imports at load time.
-      '@bymax-one/nest-core': '^1.8.0',
+      '@bymax-one/nest-core': '^1.8.2',
       '@prometheus-io/client': '^0.16.1',
       'reflect-metadata': '^0.2.0',
       rxjs: '^7.8.0'

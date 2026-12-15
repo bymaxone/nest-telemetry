@@ -14,6 +14,7 @@ import { withholdRefusedSpans } from './refused-spans'
 
 /** What the processor reads and writes of a span. */
 interface FakeSpan {
+  attributes: Attributes
   status: SpanStatus
   readonly events: { attributes?: Attributes }[]
   setStatus(status: SpanStatus): void
@@ -22,6 +23,7 @@ interface FakeSpan {
 /** A span with a status message and one event per set of attributes. */
 function fakeSpan(message: unknown, ...events: (Attributes | undefined)[]): FakeSpan {
   const span = {
+    attributes: {} as Attributes,
     status: { code: 2, message } as SpanStatus,
     events: events.map((attributes) => (attributes === undefined ? {} : { attributes })),
     setStatus(status: SpanStatus): void {
@@ -33,7 +35,7 @@ function fakeSpan(message: unknown, ...events: (Attributes | undefined)[]): Fake
 
 /** Runs a span through the processor's ending hook. */
 function end(span: FakeSpan, everyMessage: boolean): void {
-  const processor = createExceptionTextRedactor(everyMessage)
+  const processor = createExceptionTextRedactor(everyMessage, false)
   processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
 }
 
@@ -653,7 +655,7 @@ describe('createExceptionTextRedactor', () => {
 
   it('does nothing at any other step of the span', async () => {
     // Scenario: the processor exports nothing and holds nothing to flush.
-    const processor = createExceptionTextRedactor(false)
+    const processor = createExceptionTextRedactor(false, false)
 
     expect(() => {
       processor.onStart(undefined as never, undefined as never)

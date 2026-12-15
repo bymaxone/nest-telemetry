@@ -1,5 +1,7 @@
 import { defineConfig } from 'tsup'
 
+import manifest from './package.json' with { type: 'json' }
+
 // One bundle per published subpath. Every entry shares the same output shape; only the
 // entry file and the externals differ.
 const common = {
@@ -19,6 +21,7 @@ const common = {
     'rxjs'
   ],
   target: 'node26' as const,
+  define: { __PACKAGE_VERSION__: JSON.stringify(manifest.version) },
   clean: false,
   splitting: false,
   treeshake: true,

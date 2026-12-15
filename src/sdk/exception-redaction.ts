@@ -12,6 +12,8 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace'
 import { resolvedPromise } from './native-promise'
 import { isArray, reflectSet } from './primordials'
 import { REDACTED_QUERY_VALUE as REDACTED } from './redaction'
+import { cutRedisEcho } from './redis-reply'
+import { declaresRedis } from './redis-statement'
 import { refuseSpan } from './refused-spans'
 
 /** The ending of every V8 `JSON.parse` message that quotes its input. */
@@ -171,24 +173,40 @@ function isFrame(line: string): boolean {
  * read-only for processors; replacing the object is what does not depend on how it was set.
  */
 interface EndingSpan {
+  attributes: Attributes
   status: SpanStatus
   events: Parameters<NonNullable<SpanProcessor['onEnding']>>[0]['events']
 }
 
-/** A string without the input it quotes, a hole as it is, and nothing of what is not text. */
-function redactParseErrorMember(member: unknown): unknown {
-  if (typeof member === 'string') return redactParseErrorText(member)
+/** What removes from one text the data it repeats. */
+type TextCleaner = (text: string) => string
+
+/**
+ * The text of a Redis span, which also loses the arguments an error reply repeats. Each cut reads the
+ * text as it came, since the parse one would remove the opening that the other looks for. A text that
+ * both would change keeps only its class name, since neither cut can tell where the other's data
+ * ends, and no line after it can be told from data.
+ */
+function cleanRedisText(text: string): string {
+  const cut = cutRedisEcho(text)
+  const parsed = redactParseErrorText(text)
+  return cut === text ? parsed : parsed === text ? cut : `${classHead(text)}${REDACTED}`
+}
+
+/** A cleaned string, a hole as it is, and nothing of what is not text. */
+function cleanMember(member: unknown, clean: TextCleaner): unknown {
+  if (typeof member === 'string') return clean(member)
   return member === null || member === undefined ? member : REDACTED
 }
 
 /**
- * Removes the quoted input from a string, or from each string of an array. What is not text cannot be
- * read for the input it holds, so it is replaced.
+ * Cleans a string, or each string of an array. What is not text cannot be read for the data it
+ * holds, so it is replaced.
  */
-function redactParseErrorValue(value: AttributeValue): AttributeValue {
-  if (!isArray(value)) return redactParseErrorMember(value) as AttributeValue
+function cleanValue(value: AttributeValue, clean: TextCleaner): AttributeValue {
+  if (!isArray(value)) return cleanMember(value, clean) as AttributeValue
   const elements: readonly unknown[] = value
-  return elements.map(redactParseErrorMember) as AttributeValue
+  return elements.map((member) => cleanMember(member, clean)) as AttributeValue
 }
 
 /**
@@ -197,8 +215,8 @@ function redactParseErrorValue(value: AttributeValue): AttributeValue {
 const ERROR_STATUS: SpanStatus['code'] = 2
 
 /** What a status message becomes. One that is not text cannot be read, so none of it is kept. */
-function redactStatusMessage(message: unknown, everyMessage: boolean): string {
-  return everyMessage || typeof message !== 'string' ? REDACTED : redactParseErrorText(message)
+function redactStatusMessage(message: unknown, everyMessage: boolean, clean: TextCleaner): string {
+  return everyMessage || typeof message !== 'string' ? REDACTED : clean(message)
 }
 
 /** What a stack becomes with every message asked for. Frames can be told apart only in a string. */
@@ -211,16 +229,17 @@ function redactAttributes(
   held: Attributes,
   stack: AttributeValue | undefined,
   recorded: AttributeValue | undefined,
-  everyMessage: boolean
+  everyMessage: boolean,
+  clean: TextCleaner
 ): Attributes {
   const next: Attributes = { ...held }
   if (stack !== undefined) {
     next['exception.stacktrace'] = everyMessage
       ? redactEveryStack(stack, recorded)
-      : redactParseErrorValue(stack)
+      : cleanValue(stack, clean)
   }
   if (recorded !== undefined) {
-    next['exception.message'] = everyMessage ? REDACTED : redactParseErrorValue(recorded)
+    next['exception.message'] = everyMessage ? REDACTED : cleanValue(recorded, clean)
   }
   return next
 }
@@ -231,11 +250,17 @@ function redactAttributes(
  *
  * @returns Whether the span and each event kept its new object; a setter can ignore a write.
  */
-function redactSpanText(span: EndingSpan, everyMessage: boolean): boolean {
+function redactSpanText(
+  span: EndingSpan,
+  everyMessage: boolean,
+  keepRedisArguments: boolean
+): boolean {
   let kept = true
+  const clean =
+    !keepRedisArguments && declaresRedis(span.attributes) ? cleanRedisText : redactParseErrorText
   const { code, message } = span.status
   if (message !== undefined && message !== '') {
-    const status = { code, message: redactStatusMessage(message, everyMessage) }
+    const status = { code, message: redactStatusMessage(message, everyMessage, clean) }
     span.status = status
     kept = span.status === status
   }
@@ -245,7 +270,7 @@ function redactSpanText(span: EndingSpan, everyMessage: boolean): boolean {
     const stack = held['exception.stacktrace']
     const recorded = held['exception.message']
     if (stack === undefined && recorded === undefined) continue
-    const attributes = redactAttributes(held, stack, recorded, everyMessage)
+    const attributes = redactAttributes(held, stack, recorded, everyMessage, clean)
     event.attributes = attributes
     kept &&= event.attributes === attributes
   }
@@ -300,17 +325,24 @@ function dropExceptionText(span: EndingSpan): void {
  * the message of an error status is replaced and any other status loses its message. A span that
  * still holds either afterwards is not exported.
  *
+ * On a span that declares Redis, the arguments an error reply repeats are cut too, unless the host
+ * keeps Redis arguments.
+ *
  * It uses `onEnding`, which `@opentelemetry/sdk-trace` marks experimental.
  *
  * @param everyMessage - Replaces every message, not only the input a parse error quotes.
+ * @param keepRedisArguments - The host's `disableRedisArgumentRedaction`.
  * @returns The span processor.
  */
-export function createExceptionTextRedactor(everyMessage: boolean): SpanProcessor {
+export function createExceptionTextRedactor(
+  everyMessage: boolean,
+  keepRedisArguments: boolean
+): SpanProcessor {
   return {
     onStart: () => undefined,
     onEnding: (span): void => {
       try {
-        if (!redactSpanText(span, everyMessage)) dropExceptionText(span)
+        if (!redactSpanText(span, everyMessage, keepRedisArguments)) dropExceptionText(span)
       } catch {
         dropExceptionText(span)
       }
