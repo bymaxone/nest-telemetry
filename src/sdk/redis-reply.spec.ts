@@ -125,6 +125,12 @@ describe('cutRedisEcho', () => {
       'IOERR Target instance replied with error: [redacted]'
     ],
     ['ERR Unknown option hunter2', 'ERR Unknown option [redacted]'],
+    // An argument that starts like the arity phrase is still an argument.
+    ['ERR Unknown option or number hunter2', 'ERR Unknown option [redacted]'],
+    [
+      'ERR Unknown option or number of arguments for CONFIG SET hunter2',
+      'ERR Unknown option [redacted]'
+    ],
     [
       "ERR Unknown option or number of arguments for SENTINEL SET 'hunter2'",
       "ERR Unknown option or number of arguments for SENTINEL SET '[redacted]'"
@@ -155,7 +161,6 @@ describe('cutRedisEcho', () => {
     'NOAUTH Authentication required.',
     'ERR syntax error',
     'ERR value is not an integer or out of range',
-    'ERR Unknown option or number of arguments for SENTINEL SET',
     'ERR Target node is not a master',
     'ERR unknown option hunter2'
   ])('leaves %j as it is', (reply) => {
