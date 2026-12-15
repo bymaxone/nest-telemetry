@@ -193,3 +193,128 @@ describe('a Redis span with an error text shaped by whoever sent the arguments',
     expect(attributes?.['exception.stacktrace']).not.toContain(SECRET)
   })
 })
+
+describe('a Redis span, whatever the argument a reply repeats and wherever a length limit cuts it', () => {
+  /** The openings of every shape of reply the cut recognises, with the code before each. */
+  const MARKERS = [
+    "unknown command 'SETT', with args beginning with: ",
+    "unknown subcommand '",
+    "subcommand or wrong number of arguments for '",
+    "Unknown PFDEBUG subcommand '",
+    "Error in ACL SETUSER modifier '",
+    "in acl selector starting at '",
+    "possibly related to argument '",
+    "CONFIG SET - '",
+    'Unsupported CONFIG parameter: ',
+    "Unrecognized option '",
+    "in HELLO option '",
+    "Unrecognized XCLAIM option '",
+    "Unknown client type '",
+    "No such user '",
+    "User '",
+    "Unknown category '",
+    "Command '",
+    "unknown type name '",
+    "No such key '",
+    "consumer group '",
+    "No samples available for event '",
+    "Prefix '",
+    "Invalid argument '",
+    "Duplicate argument '",
+    "Missing argument '",
+    "Invalid value '",
+    'Unknown option given: ',
+    'Unknown node ',
+    'Unsupported rdb-filter-only option: ',
+    'Unrecognized REPLCONF option: ',
+    'Invalid base port specified: ',
+    'Invalid bus port specified: ',
+    'Invalid node address specified: ',
+    'Unknown lua shebang option: ',
+    'Unexpected flag in script shebang: ',
+    'Unexpected engine in script shebang: ',
+    'Invalid metadata value given: ',
+    "Engine '",
+    "Library '",
+    'Error compiling script (new function): ',
+    'Error compiling function: ',
+    'Error registering functions: ',
+    'unknown argument: ',
+    'Unknown argument '
+  ]
+  /** What an argument is built of: words, quotes, line breaks, frame-like lines, other replies' endings. */
+  const PIECES = [
+    'HUNTER',
+    'hunter2',
+    'Zq9x',
+    '. Try ',
+    ' HELP.',
+    'HELP',
+    "'",
+    '"',
+    '\n',
+    '\n    at HUNTERx:1:2',
+    ' is not valid JSON',
+    "Unexpected token 'x', ",
+    "No such user '",
+    ' '
+  ]
+  /** What may follow the argument: nothing, the closing quote, a closing sentence, or frames. */
+  const CLOSINGS = ['', "'", "'. Try ACL HELP.", "'\n    at real (file.js:1:2)"]
+  const LENGTH = 4
+
+  /** A fixed sequence, so a failure is the same on every run. */
+  function sequence(seed: number): () => number {
+    let state = seed
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state
+    }
+  }
+
+  /** The three texts of a Redis span ending with `text`, as exported. */
+  function exportedTexts(text: string): string[] {
+    const span = fakeSpan(text, { 'exception.message': text, 'exception.stacktrace': text })
+    span.attributes = { 'db.system': 'redis' }
+    end(span, false)
+    const attributes = span.events[0]?.attributes
+    return [
+      span.status.message,
+      attributes?.['exception.message'],
+      attributes?.['exception.stacktrace']
+    ] as string[]
+  }
+
+  // The rule: after a recognised opening, nothing derived from the reply survives, so no run of
+  // four characters of the argument is exported, in a whole reply or in one cut at any length.
+  it('exports no four characters of an argument', () => {
+    const next = sequence(20261215)
+    const leaks: string[] = []
+    for (const marker of MARKERS) {
+      for (let round = 0; round < 12; round += 1) {
+        let argument = ''
+        for (let piece = 0; piece < 1 + (next() % 5); piece += 1) {
+          argument += PIECES[next() % PIECES.length] as string
+        }
+        for (const closing of CLOSINGS) {
+          const head = `ReplyError: ERR ${marker}`
+          const text = `${head}${argument}${closing}`
+          for (let length = head.length + LENGTH; length <= text.length; length += 1) {
+            const written = argument.slice(0, length - head.length)
+            const exported = exportedTexts(text.slice(0, length)).map((one) =>
+              one.split('[redacted]').join('')
+            )
+            for (let at = 0; at + LENGTH <= written.length; at += 1) {
+              const run = written.slice(at, at + LENGTH)
+              if (!`${head}'`.includes(run) && exported.some((one) => one.includes(run))) {
+                leaks.push(`${JSON.stringify(text.slice(0, length))} keeps ${JSON.stringify(run)}`)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(leaks.slice(0, 5)).toEqual([])
+  })
+})

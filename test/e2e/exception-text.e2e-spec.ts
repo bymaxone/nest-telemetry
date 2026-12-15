@@ -601,16 +601,17 @@ describe('the arguments a Redis error reply repeats', () => {
     }
   )
 
-  it('leave the closing sentence of a subcommand reply, which names only the command', async () => {
-    // Scenario: a password sent where a subcommand goes is cut, and the reply still says which
-    // help to read.
+  it('leave no closing sentence of a subcommand reply', async () => {
+    // Scenario: a password sent where a subcommand goes is cut, and so is the sentence after it,
+    // which nothing tells from an argument that the length limit of an attribute cut short.
     const error = new Error(`ERR unknown subcommand '${SECRET}'. Try ACL HELP.`)
 
     await redisAndOwn({}, 'db.system', error)
 
     const redis = exportedSpan('redis')
     expect(redis).not.toContain(SECRET)
-    expect(redis).toContain("unknown subcommand '[redacted]'. Try ACL HELP.")
+    expect(redis).toContain("unknown subcommand '[redacted]'")
+    expect(redis).not.toContain('Try ACL HELP')
   })
 
   it('leave nothing after the echo of a reply with no closing sentence', async () => {

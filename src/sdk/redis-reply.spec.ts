@@ -18,13 +18,10 @@ describe('cutRedisEcho', () => {
       'ERR unknown command `SETT`, with args beginning with: `hunter2`, ',
       'ERR unknown command `SETT`, with args beginning with: [redacted]'
     ],
-    [
-      "ERR unknown subcommand 'hunter2'. Try ACL HELP.",
-      "ERR unknown subcommand '[redacted]'. Try ACL HELP."
-    ],
+    ["ERR unknown subcommand 'hunter2'. Try ACL HELP.", "ERR unknown subcommand '[redacted]'"],
     [
       "ERR unknown subcommand or wrong number of arguments for 'hunter2'. Try CLIENT HELP.",
-      "ERR unknown subcommand or wrong number of arguments for '[redacted]'. Try CLIENT HELP."
+      "ERR unknown subcommand or wrong number of arguments for '[redacted]'"
     ],
     [
       "ERR Unknown subcommand or wrong number of arguments for 'hunter2'",
@@ -160,14 +157,18 @@ describe('cutRedisEcho', () => {
   // An argument may hold a line separator that is not a CR or LF; the cut goes past it.
   it('cuts past a line separator that is not a line feed', () => {
     expect(cutRedisEcho("ERR unknown subcommand 'a\u2028hunter2'. Try ACL HELP.")).toBe(
-      "ERR unknown subcommand '[redacted]'. Try ACL HELP."
+      "ERR unknown subcommand '[redacted]'"
     )
   })
 
-  // An argument written like the closing sentence of another reply does not survive as that sentence.
-  it('keeps the closing sentence only of a subcommand reply', () => {
-    expect(
-      cutRedisEcho("ERR unknown command 'x', with args beginning with: . Try HUNTER HELP.")
-    ).toBe("ERR unknown command 'x', with args beginning with: [redacted]")
+  // A length limit can end the text inside the argument, where a sentence the argument writes looks
+  // like the closing one of the reply. No part of what follows a marker is kept.
+  it('keeps no closing sentence, whole or cut inside the argument', () => {
+    expect(cutRedisEcho("ERR unknown subcommand 'a. Try HUNTER HELP.")).toBe(
+      "ERR unknown subcommand '[redacted]'"
+    )
+    expect(cutRedisEcho("ERR unknown subcommand 'a. Try HUNTER HELP.'. Try ACL HELP.")).toBe(
+      "ERR unknown subcommand '[redacted]'"
+    )
   })
 })
