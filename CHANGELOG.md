@@ -10,6 +10,8 @@ heading here.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-15
+
 ### Security
 
 - A Redis statement a span holds in its own `db.statement` or `db.query.text` is cut to the
@@ -924,6 +926,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.1.5]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.5
 [1.1.4]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.4
 [1.1.3]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.3
 [1.1.2]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.2
