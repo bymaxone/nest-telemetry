@@ -10,39 +10,14 @@ import {
   redactParseErrorText,
   redactStackText
 } from './exception-redaction'
+import { endSpan, fakeSpan } from './__tests__/fake-span'
+import type { FakeSpan } from './__tests__/fake-span'
 import { withholdRefusedSpans } from './refused-spans'
-
-/** What the processor reads and writes of a span. */
-interface FakeSpan {
-  attributes: Attributes
-  status: SpanStatus
-  readonly events: { attributes?: Attributes }[]
-  setStatus(status: SpanStatus): void
-}
-
-/** A span with a status message and one event per set of attributes. */
-function fakeSpan(message: unknown, ...events: (Attributes | undefined)[]): FakeSpan {
-  const span = {
-    attributes: {} as Attributes,
-    status: { code: 2, message } as SpanStatus,
-    events: events.map((attributes) => (attributes === undefined ? {} : { attributes })),
-    setStatus(status: SpanStatus): void {
-      span.status = status
-    }
-  }
-  return span
-}
-
-/** Runs a span through the processor's ending hook. */
-function end(span: FakeSpan, everyMessage: boolean): void {
-  const processor = createExceptionTextRedactor(everyMessage, false)
-  processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
-}
 
 /** Whether the gate in front of the export processor lets a span through. */
 function isExported(span: FakeSpan): boolean {
   const onEnd = jest.fn()
-  withholdRefusedSpans({ onEnd } as never).onEnd(span as never)
+  withholdRefusedSpans({ onEnd } as never).onEnd(span)
   return onEnd.mock.calls.length === 1
 }
 
@@ -368,7 +343,7 @@ describe('createExceptionTextRedactor', () => {
         'exception.stacktrace': `SyntaxError: ${QUOTED}\n${FRAMES}`
       })
 
-      end(span, every)
+      endSpan(span, every)
 
       const kept = every ? 'SyntaxError: [redacted]' : 'SyntaxError: [redacted] is not valid JSON'
       expect(span.events[0]?.attributes).toStrictEqual({
@@ -391,7 +366,7 @@ describe('createExceptionTextRedactor', () => {
       undefined
     )
 
-    end(span, false)
+    endSpan(span, false)
 
     expect(span.status).toEqual({ code: 2, message: '[redacted] is not valid JSON' })
     expect(span.events[0]?.attributes).toEqual({
@@ -416,7 +391,7 @@ describe('createExceptionTextRedactor', () => {
       { other: 'kept' }
     )
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.status).toEqual({ code: 2, message: '[redacted]' })
     expect(span.events[0]?.attributes).toEqual({
@@ -435,7 +410,7 @@ describe('createExceptionTextRedactor', () => {
       'exception.stacktrace': [`SyntaxError: ${QUOTED}\n${FRAMES}`, 7]
     })
 
-    end(span, false)
+    endSpan(span, false)
 
     expect(span.events[0]?.attributes).toEqual({
       'exception.message': ['[redacted] is not valid JSON', 'timeout', null],
@@ -452,7 +427,7 @@ describe('createExceptionTextRedactor', () => {
         'exception.stacktrace': value
       })
 
-      end(span, true)
+      endSpan(span, true)
 
       expect(span.events[0]?.attributes).toEqual({
         'exception.message': '[redacted]',
@@ -469,7 +444,7 @@ describe('createExceptionTextRedactor', () => {
       for (const value of [7, true, { password: 'hunter2' }]) {
         const span = fakeSpan(undefined, { [name]: value as unknown as number })
 
-        end(span, false)
+        endSpan(span, false)
 
         expect(span.events[0]?.attributes).toEqual({ [name]: '[redacted]' })
       }
@@ -482,7 +457,7 @@ describe('createExceptionTextRedactor', () => {
       'exception.message': ['timeout', 7, { password: 'hunter2' }, ['hunter2'], null, undefined]
     } as unknown as Attributes)
 
-    end(span, false)
+    endSpan(span, false)
 
     expect(span.events[0]?.attributes).toEqual({
       'exception.message': ['timeout', '[redacted]', '[redacted]', '[redacted]', null, undefined]
@@ -490,7 +465,7 @@ describe('createExceptionTextRedactor', () => {
   })
 
   it('replaces the status message and removes every event when the redaction fails', () => {
-    // Scenario: a value that throws when read must not reach the exporter, nor the caller of end().
+    // Scenario: a value that throws when read must not reach the exporter, nor the caller of endSpan().
     const broken = {
       'exception.message': 'hunter2',
       get 'exception.stacktrace'(): string {
@@ -499,7 +474,7 @@ describe('createExceptionTextRedactor', () => {
     }
     const span = fakeSpan('hunter2', broken, { 'exception.message': 'hunter2' }, undefined)
 
-    expect(() => end(span, false)).not.toThrow()
+    expect(() => endSpan(span, false)).not.toThrow()
 
     expect(span.status).toEqual({ code: 2, message: '[redacted]' })
     expect(span.events).toEqual([])
@@ -516,7 +491,7 @@ describe('createExceptionTextRedactor', () => {
       })
       span.status = { code, message: 'hunter2' } as SpanStatus
 
-      end(span, true)
+      endSpan(span, true)
 
       expect(span.status).toStrictEqual({ code })
       expect(span.events).toEqual([])
@@ -527,13 +502,13 @@ describe('createExceptionTextRedactor', () => {
     [
       'ignores the call',
       (span: FakeSpan): void => {
-        span.setStatus = (): void => undefined
+        span.setStatus = (): FakeSpan => span
       }
     ],
     [
       'throws',
       (span: FakeSpan): void => {
-        span.setStatus = (): void => {
+        span.setStatus = (): never => {
           throw new Error('unwritable')
         }
       }
@@ -549,7 +524,7 @@ describe('createExceptionTextRedactor', () => {
     const span = fakeSpan('hunter2')
     alter(span)
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.status).toEqual({ code: 2, message: '[redacted]' })
   })
@@ -572,7 +547,7 @@ describe('createExceptionTextRedactor', () => {
     // Scenario: the event gets new attributes, so the old object does not have to take a write.
     const span = fakeSpan(undefined, attributes)
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events[0]?.attributes).toEqual({ 'exception.message': '[redacted]', other: 'kept' })
   })
@@ -580,9 +555,13 @@ describe('createExceptionTextRedactor', () => {
   it('removes every event when one cannot take new attributes', () => {
     // Scenario: nothing can be written to the event itself, so it cannot stay.
     const span = fakeSpan(undefined, { 'exception.message': 'hunter2' })
-    span.events[0] = Object.freeze({ attributes: { 'exception.message': 'hunter2' } })
+    span.events[0] = Object.freeze({
+      name: 'exception',
+      time: [0, 0] as [number, number],
+      attributes: { 'exception.message': 'hunter2' }
+    })
 
-    expect(() => end(span, true)).not.toThrow()
+    expect(() => endSpan(span, true)).not.toThrow()
 
     expect(span.events).toEqual([])
   })
@@ -594,7 +573,7 @@ describe('createExceptionTextRedactor', () => {
       throw new Error('unreadable')
     }
 
-    expect(() => end(span, true)).not.toThrow()
+    expect(() => endSpan(span, true)).not.toThrow()
 
     expect(span.status).toEqual({ code: 2, message: '[redacted]' })
     expect(span.events).toHaveLength(0)
@@ -605,28 +584,32 @@ describe('createExceptionTextRedactor', () => {
     const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
     Object.defineProperty(span, 'status', { writable: false })
 
-    expect(() => end(span, true)).not.toThrow()
+    expect(() => endSpan(span, true)).not.toThrow()
 
     expect(span.events).toEqual([])
   })
 
   it('does not throw when neither the status nor the events take a write', () => {
-    // Scenario: nothing can be removed, and the caller of end() still must not see a failure.
+    // Scenario: nothing can be removed, and the caller of endSpan() still must not see a failure.
     const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
     Object.defineProperty(span, 'status', { writable: false })
     Object.freeze(span.events[0])
     Object.freeze(span.events)
 
-    expect(() => end(span, true)).not.toThrow()
+    expect(() => endSpan(span, true)).not.toThrow()
   })
 
   it('leaves an event with no exception text as it is, frozen or not', () => {
     // Scenario: an event that holds nothing to redact is not written.
     const span = fakeSpan(undefined)
-    const event = Object.freeze({ attributes: { other: 'kept' } })
+    const event = Object.freeze({
+      name: 'exception',
+      time: [0, 0] as [number, number],
+      attributes: { other: 'kept' }
+    })
     span.events.push(event)
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events).toEqual([event])
   })
@@ -637,7 +620,7 @@ describe('createExceptionTextRedactor', () => {
       // Scenario: a value that is not text cannot be read for input, so none of it is kept.
       const span = fakeSpan(['hunter2'])
 
-      end(span, everyMessage)
+      endSpan(span, everyMessage)
 
       expect(span.status).toEqual({ code: 2, message: '[redacted]' })
     }
@@ -648,7 +631,7 @@ describe('createExceptionTextRedactor', () => {
     const span = fakeSpan(message)
     const { status } = span
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.status).toBe(status)
   })
@@ -707,7 +690,7 @@ describe('a span that refuses redaction of its exception text', () => {
     const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
     tamper(span)
 
-    expect(() => end(span, true)).not.toThrow()
+    expect(() => endSpan(span, true)).not.toThrow()
 
     expect(isExported(span)).toBe(false)
   })
@@ -717,7 +700,7 @@ describe('a span that refuses redaction of its exception text', () => {
     const span = fakeSpan('hunter2', { 'exception.message': 'hunter2' })
     ignoreWrites(span.events[0] as object, 'attributes')
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events).toEqual([])
     expect(isExported(span)).toBe(true)
@@ -729,7 +712,7 @@ describe('a span that refuses redaction of its exception text', () => {
     Object.freeze(span.events[0])
     Object.freeze(span.events)
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events).toEqual([])
     expect(isExported(span)).toBe(true)
@@ -740,7 +723,7 @@ describe('a span that refuses redaction of its exception text', () => {
     const span = fakeSpan('hunter2', unreadable())
     const held = span.events
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events).toBe(held)
     expect(held).toEqual([])
@@ -751,7 +734,7 @@ describe('a span that refuses redaction of its exception text', () => {
     const span = fakeSpan('hunter2', unreadable())
     Object.defineProperty(span, 'events', { writable: false })
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(span.events).toEqual([])
     expect(isExported(span)).toBe(true)
@@ -764,7 +747,7 @@ describe('a span that refuses redaction of its exception text', () => {
       const span = fakeSpan(message, unreadable())
       Object.defineProperty(span, 'status', { writable: false })
 
-      end(span, true)
+      endSpan(span, true)
 
       expect(isExported(span)).toBe(true)
     }
@@ -783,7 +766,7 @@ describe('a span that refuses redaction of its exception text', () => {
       )
     })
 
-    end(span, true)
+    endSpan(span, true)
 
     expect(isExported(span)).toBe(true)
   })

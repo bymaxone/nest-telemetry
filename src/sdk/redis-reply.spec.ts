@@ -106,7 +106,47 @@ describe('cutRedisEcho', () => {
       "ERR Error compiling function: user_function:1: near 'hunter2'",
       'ERR Error compiling function: [redacted]'
     ],
-    ['ERR Error registering functions: hunter2', 'ERR Error registering functions: [redacted]']
+    ['ERR Error registering functions: hunter2', 'ERR Error registering functions: [redacted]'],
+    ['ERR Unknown direction hunter2', 'ERR Unknown direction [redacted]'],
+    ['ERR Unsupported option hunter2', 'ERR Unsupported option [redacted]'],
+    [
+      "ERR Wrong number of arguments for the 'hunter2' subcommand",
+      "ERR Wrong number of arguments for the '[redacted]'"
+    ],
+    ['ERR Library hunter2 already exists', 'ERR Library [redacted]'],
+    ['ERR Function hunter2 already exists', 'ERR Function [redacted]'],
+    ["ERR I don't know about node hunter2", "ERR I don't know about node [redacted]"],
+    [
+      'ERR Error running script f_hunter2, user_script:1: near hunter2',
+      'ERR Error running script [redacted]'
+    ],
+    [
+      "IOERR Target instance replied with error: ERR unknown subcommand 'hunter2'. Try ACL HELP.",
+      'IOERR Target instance replied with error: [redacted]'
+    ],
+    ['ERR Unknown option hunter2', 'ERR Unknown option [redacted]'],
+    // An argument that starts like the arity phrase is still an argument.
+    ['ERR Unknown option or number hunter2', 'ERR Unknown option [redacted]'],
+    [
+      'ERR Unknown option or number of arguments for CONFIG SET hunter2',
+      'ERR Unknown option [redacted]'
+    ],
+    [
+      "ERR Unknown option or number of arguments for SENTINEL SET 'hunter2'",
+      "ERR Unknown option or number of arguments for SENTINEL SET '[redacted]'"
+    ],
+    [
+      "ERR Unknown option or number of arguments for SENTINEL DEBUG 'hunter2'",
+      "ERR Unknown option or number of arguments for SENTINEL DEBUG '[redacted]'"
+    ],
+    ["ERR Unrecognized XNACK option 'hunter2'", "ERR Unrecognized XNACK option '[redacted]'"],
+    ['ERR Destination node hunter2 is not a master', 'ERR Destination node [redacted]'],
+    ['ERR Invalid slot info: hunter2', 'ERR Invalid slot info: [redacted]'],
+    ['ERR No ASM task found for id: hunter2', 'ERR No ASM task found for id: [redacted]'],
+    [
+      'ERR No suitable ASM task found for id: hunter2, task_state: x',
+      'ERR No suitable ASM task found for id: [redacted]'
+    ]
   ])('cuts what %j repeats', (reply, expected) => {
     const cut = cutRedisEcho(reply)
 
@@ -120,7 +160,9 @@ describe('cutRedisEcho', () => {
     'WRONGTYPE Operation against a key holding the wrong kind of value',
     'NOAUTH Authentication required.',
     'ERR syntax error',
-    'ERR value is not an integer or out of range'
+    'ERR value is not an integer or out of range',
+    'ERR Target node is not a master',
+    'ERR unknown option hunter2'
   ])('leaves %j as it is', (reply) => {
     expect(cutRedisEcho(reply)).toBe(reply)
   })

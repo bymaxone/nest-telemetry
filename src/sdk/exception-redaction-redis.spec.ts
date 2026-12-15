@@ -3,36 +3,10 @@
  * span, and that the same text on any other span stays.
  * @layer sdk
  */
-import type { Attributes, SpanStatus } from '@opentelemetry/api'
+import type { Attributes } from '@opentelemetry/api'
 
-import { createExceptionTextRedactor } from './exception-redaction'
-
-/** What the processor reads and writes of a span. */
-interface FakeSpan {
-  attributes: Attributes
-  status: SpanStatus
-  readonly events: { attributes?: Attributes }[]
-  setStatus(status: SpanStatus): void
-}
-
-/** A span with a status message and one event per set of attributes. */
-function fakeSpan(message: unknown, ...events: Attributes[]): FakeSpan {
-  const span = {
-    attributes: {} as Attributes,
-    status: { code: 2, message } as SpanStatus,
-    events: events.map((attributes) => ({ attributes })),
-    setStatus(status: SpanStatus): void {
-      span.status = status
-    }
-  }
-  return span
-}
-
-/** Runs a span through the processor's ending hook. */
-function end(span: FakeSpan, everyMessage: boolean): void {
-  const processor = createExceptionTextRedactor(everyMessage, false)
-  processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
-}
+import { endSpan, fakeSpan } from './__tests__/fake-span'
+import type { FakeSpan } from './__tests__/fake-span'
 
 describe('createExceptionTextRedactor on a Redis span', () => {
   const REPLY = "ERR unknown command 'SETT', with args beginning with: 'k' 'hunter2' "
@@ -54,7 +28,7 @@ describe('createExceptionTextRedactor on a Redis span', () => {
   it.each(['db.system', 'db.system.name'])('cuts the echoed arguments under %s', (key) => {
     const span = replySpan({ [key]: 'redis' })
 
-    end(span, false)
+    endSpan(span, false)
 
     expect(span.status.message).toBe(CUT)
     expect(span.events[0]?.attributes).toEqual({
@@ -70,7 +44,7 @@ describe('createExceptionTextRedactor on a Redis span', () => {
     (attributes) => {
       const span = replySpan(attributes)
 
-      end(span, false)
+      endSpan(span, false)
 
       expect(span.status.message).toBe(REPLY)
       expect(span.events[0]?.attributes?.['exception.message']).toBe(REPLY)
@@ -80,9 +54,7 @@ describe('createExceptionTextRedactor on a Redis span', () => {
   // The host that keeps Redis arguments keeps the ones a reply repeats.
   it('leaves the arguments when the host keeps Redis arguments', () => {
     const span = replySpan({ 'db.system': 'redis' })
-    const processor = createExceptionTextRedactor(false, true)
-
-    processor.onEnding?.(span as unknown as Parameters<NonNullable<typeof processor.onEnding>>[0])
+    endSpan(span, false, true)
 
     expect(span.status.message).toBe(REPLY)
   })
@@ -92,7 +64,7 @@ describe('createExceptionTextRedactor on a Redis span', () => {
     const span = fakeSpan('', { 'exception.message': [REPLY] })
     span.attributes = { 'db.system': 'redis' }
 
-    end(span, false)
+    endSpan(span, false)
 
     expect(span.events[0]?.attributes?.['exception.message']).toEqual([CUT])
   })
@@ -107,7 +79,7 @@ describe('a Redis span whose reply and parse message share one text', () => {
   function exported(reply: string): { message: unknown; stack: unknown } {
     const span = fakeSpan(reply, { 'exception.stacktrace': `ReplyError: ${reply}\n${FRAMES}` })
     span.attributes = { 'db.system': 'redis' }
-    end(span, false)
+    endSpan(span, false)
     return {
       message: span.status.message,
       stack: span.events[0]?.attributes?.['exception.stacktrace']
@@ -185,7 +157,7 @@ describe('a Redis span with an error text shaped by whoever sent the arguments',
     })
     span.attributes = { 'db.system': 'redis' }
 
-    end(span, false)
+    endSpan(span, false)
 
     const attributes = span.events[0]?.attributes
     expect(span.status.message).not.toContain(SECRET)
@@ -240,7 +212,23 @@ describe('a Redis span, whatever the argument a reply repeats and wherever a len
     'Error compiling function: ',
     'Error registering functions: ',
     'unknown argument: ',
-    'Unknown argument '
+    'Unknown argument ',
+    'Unknown direction ',
+    'Unsupported option ',
+    "Wrong number of arguments for the '",
+    'Library ',
+    'Function ',
+    "I don't know about node ",
+    'Error running script ',
+    'Target instance replied with error: ',
+    'Unknown option ',
+    "for SENTINEL SET '",
+    "for SENTINEL DEBUG '",
+    "Unrecognized XNACK option '",
+    'Destination node ',
+    'Invalid slot info: ',
+    'No ASM task found for id: ',
+    'No suitable ASM task found for id: '
   ]
   /** What an argument is built of: words, quotes, line breaks, frame-like lines, other replies' endings. */
   const PIECES = [
@@ -276,7 +264,7 @@ describe('a Redis span, whatever the argument a reply repeats and wherever a len
   function exportedTexts(text: string): string[] {
     const span = fakeSpan(text, { 'exception.message': text, 'exception.stacktrace': text })
     span.attributes = { 'db.system': 'redis' }
-    end(span, false)
+    endSpan(span, false)
     const attributes = span.events[0]?.attributes
     return [
       span.status.message,

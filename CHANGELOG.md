@@ -28,6 +28,8 @@ heading here.
   the command stay; the frames that follow the echo go, since a line written like a frame cannot be
   told from an argument that holds one. A text that the `JSON.parse` removal also changes keeps at most
   its error class name. `unsafe.disableRedisArgumentRedaction` keeps them.
+- More Redis reply openings are recognised, taken from the server source of Redis 7.2 to 8.8. A reply
+  with any other wording is still exported unredacted.
 
 ### Apply to a derived backend
 
