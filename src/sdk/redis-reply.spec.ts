@@ -128,13 +128,21 @@ describe('cutRedisEcho', () => {
     expect(cutRedisEcho(reply)).toBe(reply)
   })
 
-  // The frames of a stack are on their own lines, which a cut does not reach.
-  it('keeps the frames of a stack', () => {
+  // Nothing tells the frames of a stack from an argument that holds a line written like a frame, so
+  // what follows a marker goes, to the end of the text.
+  it('cuts the frames that follow an echo', () => {
     const frames = '    at parse (file:///app/redis.js:1:2)\n    at read (file:///app/redis.js:3:4)'
     const stack = `ReplyError: ERR unknown command 'x', with args beginning with: 'hunter2' \n${frames}`
 
     expect(cutRedisEcho(stack)).toBe(
-      `ReplyError: ERR unknown command 'x', with args beginning with: [redacted]\n${frames}`
+      "ReplyError: ERR unknown command 'x', with args beginning with: [redacted]"
+    )
+  })
+
+  // An argument that holds a line feed and a line written like a frame is cut with the rest.
+  it('cuts a frame-like line that an argument holds', () => {
+    expect(cutRedisEcho("ReplyError: ERR No such user 'hunter2\n    at hunter2:1:2")).toBe(
+      "ReplyError: ERR No such user '[redacted]'"
     )
   })
 

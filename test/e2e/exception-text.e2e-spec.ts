@@ -597,7 +597,6 @@ describe('the arguments a Redis error reply repeats', () => {
       expect(redis).not.toContain(SECRET)
       expect(redis).toContain("ERR unknown command 'SETT', with args beginning with: [redacted]")
       expect(redis).toContain('Error: ERR unknown command')
-      expect(redis).toContain('\\n    at ')
       expect(exportedSpan('own')).toContain(SECRET)
     }
   )
@@ -627,7 +626,7 @@ describe('the arguments a Redis error reply repeats', () => {
 
   it('leave nothing of an argument that holds the words of a parse message', async () => {
     // Scenario: a cached error body is the value of a mistyped command, so both cuts match the reply.
-    // Neither can tell where the other's data ends, and only the frames remain.
+    // Neither can tell where the other's data ends, so only the class name remains.
     const error = new Error(reply.replace("'k'", "'is not valid JSON'"))
 
     await redisAndOwn({}, 'db.system', error)
@@ -635,7 +634,25 @@ describe('the arguments a Redis error reply repeats', () => {
     const redis = exportedSpan('redis')
     expect(redis).not.toContain(SECRET)
     expect(redis).toContain('Error: [redacted]')
-    expect(redis).toContain('\\n    at ')
+    expect(redis).not.toContain('\\n    at ')
+  })
+
+  it.each([
+    ['an echo whose argument holds a frame-like line', `ERR No such user 'a\n    at ${SECRET}:1:2`],
+    [
+      'a parse message cut before its ending',
+      `Unexpected token 'x', "${SECRET}\n    at ${SECRET}:1:2`
+    ],
+    [
+      'a cut parse message that holds an echo opening',
+      `Unexpected token 'x', "No such user '\n    at ${SECRET}:1:2`
+    ]
+  ])('leave no frame-like line of %s', async (_shape, text) => {
+    // Scenario: whoever chose the arguments chose a line written like a frame, in the text of an
+    // error whose cut would otherwise keep the lines that follow.
+    await redisAndOwn({}, 'db.system', new Error(text))
+
+    expect(exportedSpan('redis')).not.toContain(SECRET)
   })
 
   it('keep the ending of a parse message that repeats no arguments', async () => {

@@ -60,7 +60,7 @@ describe('createExceptionTextRedactor on a Redis span', () => {
     expect(span.events[0]?.attributes).toEqual({
       'exception.type': 'ReplyError',
       'exception.message': CUT,
-      'exception.stacktrace': `ReplyError: ${CUT}\n${REDIS_FRAMES}`
+      'exception.stacktrace': `ReplyError: ${CUT}`
     })
   })
 
@@ -119,7 +119,7 @@ describe('a Redis span whose reply and parse message share one text', () => {
     const result = exported(`${ECHO}'k' 'is not valid JSON' '${SECRET}' `)
 
     expect(JSON.stringify(result)).not.toContain(SECRET)
-    expect(result.stack).toContain(FRAMES)
+    expect(result.stack).toBe('ReplyError: [redacted]')
   })
 
   // A quoted input that holds a reply opening must not leave what was quoted before it.
@@ -127,7 +127,7 @@ describe('a Redis span whose reply and parse message share one text', () => {
     const result = exported(`"${SECRET} No such user 'x" is not valid JSON`)
 
     expect(JSON.stringify(result)).not.toContain(SECRET)
-    expect(result.stack).toContain(FRAMES)
+    expect(result.stack).toBe('ReplyError: [redacted]')
   })
 
   // With no echo to cut, the parse message is redacted as on any other span.
@@ -135,5 +135,61 @@ describe('a Redis span whose reply and parse message share one text', () => {
     const result = exported(`"${SECRET}" is not valid JSON`)
 
     expect(result.message).toBe('[redacted] is not valid JSON')
+  })
+})
+
+describe('a Redis span with an error text shaped by whoever sent the arguments', () => {
+  const SECRET = 'hunter2'
+  const LEAKING_LINE = `\n    at ${SECRET}:1:2`
+  const FRAMES = '\n    at real (file.js:1:2)'
+  const ECHO = "ERR unknown command 'X', with args beginning with: "
+
+  // One text per way a cut can end and a line written like a frame can follow: the echo cut alone
+  // (its argument holds a line feed, or ends the text), the parse cut alone, both, and neither.
+  const TEXTS: [string, string][] = [
+    ['an echo whose argument holds a frame-like line', `Error: ${ECHO}'a${LEAKING_LINE}${FRAMES}`],
+    ['an echo on one line', `Error: ${ECHO}'${SECRET}'${FRAMES}`],
+    [
+      'an echo that ends the text with a frame-like line',
+      `ReplyError: ERR No such user '${SECRET}${LEAKING_LINE}`
+    ],
+    [
+      'a parse message cut before its ending',
+      `SyntaxError: Unexpected token 'x', "${SECRET}${LEAKING_LINE}`
+    ],
+    [
+      'a whole parse message',
+      `SyntaxError: Unexpected token 'x', "${SECRET}" is not valid JSON${FRAMES}`
+    ],
+    ['a text that neither cut changes', `Error: connection reset${FRAMES}`],
+    [
+      'a cut parse message that holds an echo opening',
+      `SyntaxError: Unexpected token 'x', "No such user '${LEAKING_LINE}`
+    ],
+    [
+      'an echoed argument that holds the parse ending',
+      `Error: ${ECHO}'k' 'is not valid JSON' '${SECRET}'${FRAMES}`
+    ],
+    [
+      'a quoted input that holds an echo opening',
+      `SyntaxError: Unexpected token 'x', "No such user '${SECRET}" is not valid JSON${FRAMES}`
+    ]
+  ]
+
+  // Each text is the status message, the exception message and the stack, and none keeps a byte of
+  // what the sender wrote after its marker.
+  it.each(TEXTS)('leaves no argument of %s', (_shape, text) => {
+    const span = fakeSpan(text, {
+      'exception.message': text,
+      'exception.stacktrace': text
+    })
+    span.attributes = { 'db.system': 'redis' }
+
+    end(span, false)
+
+    const attributes = span.events[0]?.attributes
+    expect(span.status.message).not.toContain(SECRET)
+    expect(attributes?.['exception.message']).not.toContain(SECRET)
+    expect(attributes?.['exception.stacktrace']).not.toContain(SECRET)
   })
 })

@@ -184,13 +184,13 @@ type TextCleaner = (text: string) => string
 /**
  * The text of a Redis span, which also loses the arguments an error reply repeats. Each cut reads the
  * text as it came, since the parse one would remove the opening that the other looks for. A text that
- * both would change keeps only its class name and frames, since neither cut can tell where the
- * other's data ends.
+ * both would change keeps only its class name, since neither cut can tell where the other's data
+ * ends, and no line after it can be told from data.
  */
 function cleanRedisText(text: string): string {
   const cut = cutRedisEcho(text)
   const parsed = redactParseErrorText(text)
-  return cut === text ? parsed : parsed === text ? cut : redactStackText(text, undefined)
+  return cut === text ? parsed : parsed === text ? cut : `${classHead(text)}${REDACTED}`
 }
 
 /** A cleaned string, a hole as it is, and nothing of what is not text. */
