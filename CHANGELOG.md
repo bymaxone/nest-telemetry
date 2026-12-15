@@ -17,6 +17,10 @@ heading here.
   started at that moment, and nothing else. `@bymax-one/nest-telemetry/nest` exports
   `BYMAX_TELEMETRY_CAPABILITIES`. The entry imports no core package, so it loads without one.
 
+### Changed
+
+- The optional peer `@bymax-one/nest-core` is raised from `^1.8.0` to `^1.8.2`, a raised peer floor within 1.x. `./capabilities` first ships in core 1.8.2, and a core below it has no capability collector.
+
 ### Security
 
 - On a Redis span, the arguments that a recognised Redis error reply repeats are cut from the status
@@ -28,7 +32,7 @@ heading here.
 - New export `BYMAX_TELEMETRY_CAPABILITIES` from `./nest`. Nothing to wire.
 - With the core package's `capabilities.enabled` on, remove any contributor of your own that claims
   `telemetry` or `telemetry.*`: at boot the core package refuses two contributors of that segment.
-- The optional peer `@bymax-one/nest-core` stays at `^1.8.0`.
+- The optional peer `@bymax-one/nest-core` is now `^1.8.2`; install 1.8.2 or later where you use it (see Changed).
 - A Redis span whose recognised error reply repeated arguments now reads `[redacted]` there.
 
 ## [1.1.5] - 2026-12-15
