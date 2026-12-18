@@ -26,8 +26,7 @@ heading here.
   records the content of prompts and completions on its spans. It is off by default. The library passes
   `captureContent: 'no_content'`, or `'span_only'` when the option is `true`, and an explicit mode ranks
   above `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`, so the variable alone never turns capture on. An
-  override of the OpenAI entry cannot set the mode. The library still cuts its configuration from the
-  root prototype too.
+  override of the OpenAI entry cannot set the mode.
 
 ### Apply to a consumer
 
