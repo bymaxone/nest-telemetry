@@ -7,9 +7,13 @@ import { buildInstrumentationConfig, planSignals } from './assembly'
 import { readTelemetryEnvironment } from './environment'
 
 const OPENAI = '@opentelemetry/instrumentation-openai'
-const signals = planSignals(readTelemetryEnvironment({}))
+let signals: ReturnType<typeof planSignals>
 
 describe('the OpenAI capture mode', () => {
+  beforeAll(() => {
+    signals = planSignals(readTelemetryEnvironment({}))
+  })
+
   it.each([
     ['nothing', {}, 'no_content'],
     ['false', { captureMessageContent: false }, 'no_content'],
