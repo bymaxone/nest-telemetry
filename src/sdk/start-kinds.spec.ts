@@ -100,6 +100,12 @@ const BOOLEAN_OPTIONS: [string, (value: unknown) => unknown][] = [
     })
   ],
   [
+    'instrumentations.captureMessageContent',
+    (value): { instrumentations: { captureMessageContent: unknown } } => ({
+      instrumentations: { captureMessageContent: value }
+    })
+  ],
+  [
     'instrumentations.fs',
     (value): { instrumentations: { fs: unknown } } => ({ instrumentations: { fs: value } })
   ],

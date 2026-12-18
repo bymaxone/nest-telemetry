@@ -63,7 +63,7 @@ describe('an unsafe flag found only on the root prototype', () => {
 })
 
 describe('an instrumentation option found only on the root prototype', () => {
-  it.each(['fs', 'sendLogs'] as const)('is ignored for %s', (name) => {
+  it.each(['fs', 'sendLogs', 'captureMessageContent'] as const)('is ignored for %s', (name) => {
     // Scenario: a polluted realm cannot turn on the export of log records or of file spans.
     polluted(name, true, () => {
       expect(settleInstrumentations({})[name]).toBeUndefined()
@@ -129,6 +129,7 @@ describe('readOwnOrClass', () => {
     ['unsafe', 'exportHostId', 'unsafe.exportHostId'],
     ['instrumentations', 'fs', 'instrumentations.fs'],
     ['instrumentations', 'sendLogs', 'instrumentations.sendLogs'],
+    ['instrumentations', 'captureMessageContent', 'instrumentations.captureMessageContent'],
     ['instrumentations', 'overrides', 'instrumentations.overrides']
   ])(
     'names %s.%s, and says where to put it, when only a prototype with no prototype holds it',

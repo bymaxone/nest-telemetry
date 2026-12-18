@@ -61,6 +61,13 @@ export interface InstrumentationOptions {
    */
   readonly sendLogs?: boolean
   /**
+   * Whether the OpenAI instrumentation records the content of prompts and completions on its spans.
+   * Off by default. This option decides: the library passes the instrumentation an explicit capture
+   * mode, which upstream ranks above `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`, so the environment
+   * variable alone never turns capture on.
+   */
+  readonly captureMessageContent?: boolean
+  /**
    * Per-instrumentation configuration merged over the library's. The redaction settings are applied
    * after the merge and cannot be replaced here: a host list of query parameters is added to the
    * library's, and the Redis serializer is the library's. Turning the Redis one off takes

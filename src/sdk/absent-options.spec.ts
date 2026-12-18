@@ -45,6 +45,10 @@ describe('the instrumentation config, for an absent option', () => {
       ['instrumentations', { instrumentations: absent }],
       ['instrumentations.fs', { instrumentations: { fs: absent } }],
       ['instrumentations.sendLogs', { instrumentations: { sendLogs: absent } }],
+      [
+        'instrumentations.captureMessageContent',
+        { instrumentations: { captureMessageContent: absent } }
+      ],
       ['instrumentations.overrides', { instrumentations: { overrides: absent } }],
       ['an override entry', { instrumentations: { overrides: { [FS]: absent } } }],
       [

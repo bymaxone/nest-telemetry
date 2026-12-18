@@ -10,6 +10,33 @@ heading here.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
+### Changed
+
+- **Behavior change: peers on 0.84.x / 0.302.x are refused.** The OpenTelemetry peer ranges move to the
+  newest generation only: `@opentelemetry/sdk-node`, `@opentelemetry/exporter-trace-otlp-http` and
+  `@opentelemetry/instrumentation` `^0.303.0`, `@opentelemetry/sdk-trace` and `@opentelemetry/resources`
+  `^3.2.0`, and `@opentelemetry/auto-instrumentations-node` `^0.85.0`. The previous generation is no
+  longer accepted, because the SQL instrumentation of this generation (`instrumentation-mysql2` 0.73)
+  and the OpenAI instrumentation (0.25) changed the configuration the library hands them and relies on.
+- The statement masking the library writes for `instrumentation-mysql2` is proved against the 0.73
+  statement builder: the SQL text is recorded as written and a bound value never appears in it.
+- Behavior change: the new option `instrumentations.captureMessageContent` decides whether the OpenAI instrumentation
+  records the content of prompts and completions on its spans. It is off by default. The library passes
+  `captureContent: 'no_content'`, or `'span_only'` when the option is `true`, and an explicit mode ranks
+  above `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`, so the variable alone never turns capture on. An
+  override of the OpenAI entry cannot set the mode.
+
+### Apply to a consumer
+
+Move every `@opentelemetry/*` package you install to the ranges above in one step, then reinstall and
+start the application once. A host on 0.84.x / 0.302.x does not satisfy the peer ranges of this version
+and must upgrade before it adopts it. A host that enabled OpenAI message capture only through
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` (or the older
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`) now gets `no_content` until it sets
+`instrumentations.captureMessageContent: true`.
+
 ## [1.3.0] - 2026-12-15
 
 ### Changed
@@ -973,6 +1000,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.4.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.4.0
 [1.3.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.3.0
 [1.2.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.2.0
 [1.1.5]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.1.5

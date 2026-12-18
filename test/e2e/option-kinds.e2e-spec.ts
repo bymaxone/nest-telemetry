@@ -30,6 +30,11 @@ describe('startTelemetry in the real library, for an option of the wrong kind', 
   it.each([
     ['enabled', { enabled: SECRET }, 'a boolean'],
     ['instrumentations.sendLogs', { instrumentations: { sendLogs: 'false' } }, 'a boolean'],
+    [
+      'instrumentations.captureMessageContent',
+      { instrumentations: { captureMessageContent: 'true' } },
+      'a boolean'
+    ],
     ['unsafe.exportHostId', { unsafe: { exportHostId: 'true' } }, 'a boolean'],
     ['serviceName', { serviceName: 5 }, 'a string'],
     ['ignoreIncomingRequest', { ignoreIncomingRequest: SECRET }, 'a function'],
