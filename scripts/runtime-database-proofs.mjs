@@ -13,8 +13,9 @@
  * - mysql2: a value bound to a `?` placeholder must not reach `db.query.text`. The library turns
  *   statement masking on, so the instrumentation never formats bound values into the statement; the
  *   proofs run the query under the preload, through a second installed copy of the driver and under a
- *   host's own masking hook. The control calls the instrumentation's own statement builder with
- *   `format` and masking off, which shows what the proofs would catch.
+ *   host's own masking hook. The control runs a second app through the same preload and exporter with
+ *   a value written into the statement text, which must reach the exported spans: it shows the
+ *   exporter path carries statement text, so the proofs above can fail.
  *
  * The mysql2 proofs were measured on a known range; outside it they fail and ask for a new
  * measurement instead of passing on a claim nobody checked.
@@ -59,6 +60,20 @@ connection.on('error', () => undefined)
 // The span is created when the query is issued, so it carries the statement text although the
 // connection is refused.
 connection.query('${MYSQL_STATEMENT}', ['${MYSQL_EMAIL}', '${MYSQL_SECRET}'], () => {
+  connection.destroy()
+  console.log('app done')
+})
+`
+
+/**
+ * The control application: the same driver, but the secret is written into the statement text itself and
+ * no value is bound. This is the one way a value still reaches `db.query.text` under this generation.
+ */
+const MYSQL2_INLINE_APP = `
+const mysql = require('mysql2')
+const connection = mysql.createConnection({ host: '127.0.0.1', port: Number(process.env.PROBE_DEAD_PORT), user: 'probe' })
+connection.on('error', () => undefined)
+connection.query("SELECT * FROM users WHERE token = '${MYSQL_SECRET}'", () => {
   connection.destroy()
   console.log('app done')
 })
@@ -207,6 +222,7 @@ export async function runDatabaseProofs({ consumerDir, packageName, run, failure
   const require = createRequire(join(consumerDir, 'noop.cjs'))
   writeFileSync(join(consumerDir, 'node-redis-app.cjs'), NODE_REDIS_APP)
   writeFileSync(join(consumerDir, 'mysql2-app.cjs'), MYSQL2_APP)
+  writeFileSync(join(consumerDir, 'mysql2-inline-app.cjs'), MYSQL2_INLINE_APP)
   // The explicit opt-out, through the programmatic API: the preload reads only environment variables.
   // A programmatic start installs no flush of its own, so this one flushes when the process runs out
   // of work, as the preload does.
@@ -344,26 +360,21 @@ async function runMysql2Proof({ require, run, failures, register }) {
     console.log('  ✓ mysql2 app: the statement is exported with its placeholders, no bound value')
   }
 
-  // The control: the instrumentation's own statement builder exports the SQL text as it is given,
-  // so a value written into the statement would reach db.query.text, which is the shape of the leak the
-  // proof above would catch. This generation never adds a bound value of its own.
-  let leaked
-  try {
-    const { getQueryText } = bundleRequire(join(instrumentation.entryDirectory, 'utils.cjs'))
-    leaked = getQueryText({ sql: `SELECT * FROM users WHERE token = '${MYSQL_SECRET}'` }, false)
-  } catch (error) {
-    failures.push(
-      `mysql2 control could not run: ${error.message}. instrumentation-mysql2 no longer exposes getQueryText from utils.cjs; update the control to the new statement builder`
-    )
-    return
-  }
-  if (typeof leaked === 'string' && leaked.includes(MYSQL_SECRET)) {
+  // The control: the same exporter path with a value written into the statement text. Under this
+  // generation a bound value is never formatted into the text, so the only way a value reaches
+  // `db.query.text` is an inline literal, which the library records as written. If this stops
+  // exporting the literal, the proof above is no longer measuring the path a leak would take.
+  const inline = await run(['--import', register, 'mysql2-inline-app.cjs'], {
+    PROBE_DEAD_PORT: String(await closedPort())
+  })
+  if (inline.body.includes(MYSQL_SECRET)) {
     console.log(
-      '  ✓ negative control, mysql2 statement builder given a statement with a value in it: the value is exported'
+      '  ✓ negative control, mysql2 app with a value written into the statement: the value is exported'
     )
   } else {
     failures.push(
-      `mysql2 control: getQueryText returned ${JSON.stringify(leaked)} without the value written into the statement, so the proof above can no longer fail. Re-measure the leak shape`
+      `mysql2 control: an inline value in the statement text did not reach the exported spans (exit ${inline.code}). ` +
+        'The proof above can no longer fail. Re-measure the leak shape'
     )
   }
 }
