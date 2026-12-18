@@ -429,12 +429,12 @@ Every `@opentelemetry/*` package is an optional peer. The `0.x` packages break b
 | Package                                     | Range      |
 | ------------------------------------------- | ---------- |
 | `@opentelemetry/api`                        | `^1.10.0`  |
-| `@opentelemetry/sdk-node`                   | `^0.302.0` |
-| `@opentelemetry/exporter-trace-otlp-http`   | `^0.302.0` |
-| `@opentelemetry/instrumentation`            | `^0.302.0` |
-| `@opentelemetry/sdk-trace`                  | `^3.1.0`   |
-| `@opentelemetry/resources`                  | `^3.1.0`   |
-| `@opentelemetry/auto-instrumentations-node` | `^0.84.1`  |
+| `@opentelemetry/sdk-node`                   | `^0.303.0` |
+| `@opentelemetry/exporter-trace-otlp-http`   | `^0.303.0` |
+| `@opentelemetry/instrumentation`            | `^0.303.0` |
+| `@opentelemetry/sdk-trace`                  | `^3.2.0`   |
+| `@opentelemetry/resources`                  | `^3.2.0`   |
+| `@opentelemetry/auto-instrumentations-node` | `^0.85.0`  |
 
 The optional peers that are not OpenTelemetry packages are `@bymax-one/nest-core` `^1.8.2`, `@prometheus-io/client` `^0.16.1`, `@nestjs/common` `^12.6.0`, `@nestjs/core` `^12.6.0`, `reflect-metadata` `^0.2.0` and `rxjs` `^7.8.0`.
 
@@ -528,7 +528,7 @@ What is **not** redacted is listed flat in [What This Library Does NOT Do](#-wha
 
 ## 🧱 Tech Stack
 
-[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0.302-425CC7?style=flat-square&logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0.303-425CC7?style=flat-square&logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Node.js](https://img.shields.io/badge/Node.js-26-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
@@ -637,13 +637,13 @@ The core package asks once, when the application bootstraps, so start the SDK be
 By design, the following are out of scope. The attribute names below are the ones the instrumentations recorded as of 2026-11-13; only the mysql2 behaviour has a canary in the proofs, so check the others against the versions you install:
 
 - ❌ **Redact secrets in the URL path** — from a URL only the user info, query and fragment are redacted. A path such as `/reset/<token>` is exported as it is
-- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. For `instrumentation-mysql2` the library turns statement masking on, so bound values are never formatted into `db.query.text`: by default the SQL text is recorded as written, literals included. A `maskStatementHook` you pass through `instrumentations.overrides` is the one called, `maskStatement: true` with no hook selects the instrumentation's own literal masking, and `maskStatement: false` does not turn masking off: it is a security default. The proofs run `instrumentation-mysql2` 0.72 with mysql2 3.26.6, with a second installed copy of the driver too, and fail if a bound value is exported
+- ❌ **Redact SQL text with inline literals** — database instrumentations record the statement, and values written into it are exported. For `instrumentation-mysql2` the library turns statement masking on, so bound values are never formatted into `db.query.text`: by default the SQL text is recorded as written, literals included. A `maskStatementHook` you pass through `instrumentations.overrides` is the one called, `maskStatement: true` with no hook selects the instrumentation's own literal masking, and `maskStatement: false` does not turn masking off: it is a security default. The proofs run `instrumentation-mysql2` 0.73 with mysql2 3.26.6, with a second installed copy of the driver too, and fail if a bound value is exported
 - ❌ **Redact exception messages by default** — only the input a `JSON.parse` message quotes and, on a Redis span, the arguments a recognised Redis error reply repeats are removed. Every other message, the text of database driver errors included, is exported as recorded unless [`redactExceptionText`](#exception-text) is on
 - ❌ **Redact the memcached key** — `db.memcached.key` is recorded on every memcached span
 - ❌ **Redact an SNS phone number** — a publish to a `PhoneNumber` records the number as the destination name
 - ❌ **Redact the Kafka message key** — `messaging.kafka.message.key` is recorded on producer and consumer spans
 - ❌ **Redact gRPC error messages** — `grpc.error_message` is recorded when a call fails
-- ❌ **Stop the OpenAI instrumentation from capturing prompts** — it reads `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` itself, and when that is set, message content is recorded
+- ❌ **Stop the OpenAI instrumentation from capturing prompts** — it reads `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` itself, and when that is `SPAN_ONLY`, message content is recorded
 - ❌ **Redact span names your own code builds from raw URLs**
 - ❌ **Redact baggage** — with the default propagators an inbound `traceparent` and `baggage` are adopted and forwarded on outgoing requests, so a downstream service must not trust baggage for identity or tenant. `OTEL_PROPAGATORS=tracecontext` stops the baggage
 - ❌ **Redact request and response bodies, or HTTP headers** — they are not captured by default, and they are not redacted if you enable capturing them

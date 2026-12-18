@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path'
 import { context, propagation, trace } from '@opentelemetry/api'
 import type { Context } from '@opentelemetry/api'
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node'
-import { format } from 'mysql2'
 
 import { ignorePaths, shutdownTelemetry, startTelemetry } from '@bymax-one/nest-telemetry'
 import type { TelemetryOptions } from '@bymax-one/nest-telemetry'
@@ -17,7 +16,7 @@ import { DEFAULT_REDACTED_QUERY_PARAMS } from '@bymax-one/nest-telemetry'
 
 import { startCollector } from './fixtures/collector'
 import type { Collector } from './fixtures/collector'
-import { buildInstrumentationConfig } from '../../src/sdk/assembly'
+import { buildInstrumentationConfig, severFromRootPrototype } from '../../src/sdk/assembly'
 
 import { allowRestart } from './fixtures/restart'
 
@@ -65,7 +64,7 @@ async function configFor(
 
 /** Settings that a polluted realm could plant for the instrumentations that read one when they are built. */
 const PLANTED_SETTINGS = {
-  captureMessageContent: true,
+  captureContent: 'span_only',
   dbStatementSerializer: (): string => 'planted',
   responseHook: (): void => undefined,
   lambdaHandler: 'planted.handler',
@@ -121,29 +120,30 @@ describe('the configuration handed to the real auto-instrumentations', () => {
       { maskStatementHook: (statement: string): string => `host ${statement}` },
       'host SELECT * FROM users WHERE token = ?'
     ]
-  ])('never formats a bound value into a SQL statement, with %s', async (_case, override, text) => {
-    // Scenario: the instrumentation's own statement builder, given mysql2's format, gets the entry
-    // the library hands it.
-    const name = '@opentelemetry/instrumentation-mysql2'
-    const config = await configFor({
-      env: {},
-      instrumentations: { overrides: { [name]: override as never } }
-    })
-    const fromBundle = createRequire(require.resolve('@opentelemetry/auto-instrumentations-node'))
-    const utils = join(dirname(fromBundle.resolve(name)), 'utils.cjs')
-    const { getQueryText } = fromBundle(utils) as {
-      getQueryText: (...args: unknown[]) => string
+  ])(
+    'records the SQL as written and never a bound value, with %s',
+    async (_case, override, text) => {
+      // Scenario: the instrumentation's own statement builder, given a query that carries a bound value,
+      // gets the entry the library hands it.
+      const name = '@opentelemetry/instrumentation-mysql2'
+      const config = await configFor({
+        env: {},
+        instrumentations: { overrides: { [name]: override as never } }
+      })
+      const fromBundle = createRequire(require.resolve('@opentelemetry/auto-instrumentations-node'))
+      const utils = join(dirname(fromBundle.resolve(name)), 'utils.cjs')
+      const { getQueryText } = fromBundle(utils) as {
+        getQueryText: (...args: unknown[]) => string
+      }
+      expect(
+        getQueryText(
+          { sql: 'SELECT * FROM users WHERE token = ?', values: ['bound-value'] },
+          config[name]?.['maskStatement'],
+          config[name]?.['maskStatementHook']
+        )
+      ).toBe(text)
     }
-    expect(
-      getQueryText(
-        'SELECT * FROM users WHERE token = ?',
-        format,
-        ['bound-value'],
-        config[name]?.['maskStatement'],
-        config[name]?.['maskStatementHook']
-      )
-    ).toBe(text)
-  })
+  )
 
   it('applies the host policy: fs, predicate, extra parameters and log forwarding', async () => {
     // Scenario: every host-policy option reaches the instrumentation it names.
@@ -401,12 +401,26 @@ describe('the configuration handed to the real auto-instrumentations', () => {
   })
 
   it('builds OpenAI with message capture off whatever a planted value says', async () => {
-    // Scenario: the OpenAI instrumentation reads the configuration it is handed, which has no prototype, and
-    // writes its own false, so a planted true is not found.
+    // Scenario: the OpenAI instrumentation reads its capture mode from the configuration while it works, so
+    // a mode planted on the root prototype turns capture on unless the library cut the configuration from
+    // that prototype, which it does for every instrumentation it builds.
     withPlantedSettings((instance) => {
-      expect(instance('@opentelemetry/instrumentation-openai')['_config']).toMatchObject({
-        captureMessageContent: false
-      })
+      type Openai = {
+        _getTelemetryHandler(): { getContentCaptureMode(): string }
+        getConfig(): object
+      }
+      const openai = instance('@opentelemetry/instrumentation-openai') as unknown as Openai
+      // The control: the planted mode is found while the configuration still has the root prototype.
+      expect(openai._getTelemetryHandler().getContentCaptureMode()).toBe('span_only')
+    })
+    withPlantedSettings((instance) => {
+      const openai = severFromRootPrototype(
+        instance('@opentelemetry/instrumentation-openai') as unknown as {
+          _getTelemetryHandler(): { getContentCaptureMode(): string }
+          getConfig(): object
+        }
+      )
+      expect(openai._getTelemetryHandler().getContentCaptureMode()).toBe('no_content')
     })
   })
 

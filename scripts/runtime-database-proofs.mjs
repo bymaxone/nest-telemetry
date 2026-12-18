@@ -36,7 +36,7 @@ const SECOND_STATEMENT = 'SELECT * FROM audit WHERE email = ? AND token = ?'
 const HOST_MARK = 'host-hook'
 
 /** The versions of `instrumentation-mysql2` and `mysql2` the claim in the README was measured on. */
-const MEASURED = { instrumentation: [0, 72], mysql2: { from: [2, 3, 3], to: [3, 26, 6] } }
+const MEASURED = { instrumentation: [0, 73], mysql2: { from: [2, 3, 3], to: [3, 26, 6] } }
 
 /** A node-redis application: one EVAL with a planted argument and key, outside any request. */
 const NODE_REDIS_APP = `
@@ -309,7 +309,7 @@ async function runMysql2Proof({ require, run, failures, register }) {
   if (!inRange) {
     failures.push(
       `mysql2 proof: instrumentation-mysql2 ${instrumentation.version} with mysql2 ${driver.version} is outside the measured range ` +
-        '(instrumentation-mysql2 0.72.x with mysql2 2.3.3 to 3.26.6). Measure again whether a bound value reaches ' +
+        '(instrumentation-mysql2 0.73.x with mysql2 2.3.3 to 3.26.6). Measure again whether a bound value reaches ' +
         'db.query.text, then update MEASURED here and the sentence in the README'
     )
     return
@@ -344,12 +344,13 @@ async function runMysql2Proof({ require, run, failures, register }) {
     console.log('  ✓ mysql2 app: the statement is exported with its placeholders, no bound value')
   }
 
-  // The control: the instrumentation's own statement builder, given mysql2's `format`, does
-  // interpolate bound values. That is the shape of the leak the proof above would catch.
+  // The control: the instrumentation's own statement builder exports the SQL text as it is given,
+  // so a value written into the statement would reach db.query.text, which is the shape of the leak the
+  // proof above would catch. This generation never adds a bound value of its own.
   let leaked
   try {
     const { getQueryText } = bundleRequire(join(instrumentation.entryDirectory, 'utils.cjs'))
-    leaked = getQueryText(MYSQL_STATEMENT, require('mysql2').format, [MYSQL_EMAIL, MYSQL_SECRET])
+    leaked = getQueryText({ sql: `SELECT * FROM users WHERE token = '${MYSQL_SECRET}'` }, false)
   } catch (error) {
     failures.push(
       `mysql2 control could not run: ${error.message}. instrumentation-mysql2 no longer exposes getQueryText from utils.cjs; update the control to the new statement builder`
@@ -358,11 +359,11 @@ async function runMysql2Proof({ require, run, failures, register }) {
   }
   if (typeof leaked === 'string' && leaked.includes(MYSQL_SECRET)) {
     console.log(
-      '  ✓ negative control, mysql2 statement builder given format: the bound value is interpolated'
+      '  ✓ negative control, mysql2 statement builder given a statement with a value in it: the value is exported'
     )
   } else {
     failures.push(
-      `mysql2 control: getQueryText with format returned ${JSON.stringify(leaked)} and no bound value, so the proof above can no longer fail. Re-measure the leak shape`
+      `mysql2 control: getQueryText returned ${JSON.stringify(leaked)} without the value written into the statement, so the proof above can no longer fail. Re-measure the leak shape`
     )
   }
 }
