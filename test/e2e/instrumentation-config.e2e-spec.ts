@@ -409,8 +409,11 @@ describe('the configuration handed to the real auto-instrumentations', () => {
         _getTelemetryHandler(): { getContentCaptureMode(): string }
         getConfig(): object
       }
-      const openai = instance('@opentelemetry/instrumentation-openai') as unknown as Openai
-      // The control: the planted mode is found while the configuration still has the root prototype.
+      const openai = instance('@opentelemetry/instrumentation-openai') as unknown as Openai & {
+        setConfig(config: object): void
+      }
+      // The control: a configuration with no explicit mode finds the planted one through the root prototype.
+      openai.setConfig({})
       expect(openai._getTelemetryHandler().getContentCaptureMode()).toBe('span_only')
     })
     withPlantedSettings((instance) => {
@@ -423,6 +426,49 @@ describe('the configuration handed to the real auto-instrumentations', () => {
       expect(openai._getTelemetryHandler().getContentCaptureMode()).toBe('no_content')
     })
   })
+
+  it.each([
+    [
+      'the environment asks for span_only and the host did not opt in',
+      'span_only',
+      {},
+      'no_content'
+    ],
+    ['the host opts in', undefined, { captureMessageContent: true }, 'span_only'],
+    [
+      'the host opts out while the environment asks for span_only',
+      'span_only',
+      { captureMessageContent: false },
+      'no_content'
+    ]
+  ])(
+    'decides OpenAI message capture by the library option, not the environment, when %s',
+    async (_case, env, instrumentations, expected) => {
+      // Scenario: an explicit captureContent wins over OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT upstream
+      // (genai-util handler.cjs getContentCaptureMode), so the library writes it from its own option.
+      const name = 'OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT'
+      const before = process.env[name]
+      if (env === undefined) delete process.env[name]
+      else process.env[name] = env
+      try {
+        const built = getNodeAutoInstrumentations(
+          buildInstrumentationConfig({ instrumentations }, { sendLogs: false } as never) as never
+        ) as unknown as { instrumentationName: string }[]
+        const openai = severFromRootPrototype(
+          built.find(
+            (candidate) => candidate.instrumentationName === '@opentelemetry/instrumentation-openai'
+          ) as unknown as {
+            _getTelemetryHandler(): { getContentCaptureMode(): string }
+            getConfig(): object
+          }
+        )
+        expect(openai._getTelemetryHandler().getContentCaptureMode()).toBe(expected)
+      } finally {
+        if (before === undefined) delete process.env[name]
+        else process.env[name] = before
+      }
+    }
+  )
 
   it('still reads a flag that a class of the host holds, and refuses a stand-in that never ends', async () => {
     // Scenario: a class instance is the host's; a Proxy that answers itself as its prototype is refused and does not hang.

@@ -124,8 +124,7 @@ describe('buildInstrumentationConfig', () => {
   })
 
   it('applies the safe defaults', () => {
-    // Scenario: a host that passes nothing gets file-system tracing off, URL and Redis redaction
-    // on, and no log forwarding.
+    // Scenario: a host that passes nothing gets fs tracing off, redaction on, no log forwarding.
     expect(buildInstrumentationConfig({}, noLogs)).toEqual({
       [BUNYAN]: { disableLogSending: true },
       [FS]: { enabled: false },
@@ -142,6 +141,7 @@ describe('buildInstrumentationConfig', () => {
       },
       [IOREDIS]: { dbStatementSerializer: serializeRedisCommandName },
       '@opentelemetry/instrumentation-mysql2': maskStatements(undefined),
+      '@opentelemetry/instrumentation-openai': { captureContent: 'no_content' },
       [PINO]: { disableLogSending: true },
       [REDIS]: {
         dbStatementSerializer: serializeRedisCommandName,

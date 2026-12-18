@@ -22,17 +22,20 @@ heading here.
   and the OpenAI instrumentation (0.25) changed the configuration the library hands them and relies on.
 - The statement masking the library writes for `instrumentation-mysql2` is proved against the 0.73
   statement builder: the SQL text is recorded as written and a bound value never appears in it.
-- The OpenAI instrumentation of this generation takes its capture mode from
-  `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` (`SPAN_ONLY` records message content). The library still
-  cuts its configuration from the root prototype, so a mode planted there is not found.
+- The new option `instrumentations.captureMessageContent` decides whether the OpenAI instrumentation
+  records the content of prompts and completions on its spans. It is off by default. The library passes
+  `captureContent: 'no_content'`, or `'span_only'` when the option is `true`, and an explicit mode ranks
+  above `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`, so the variable alone never turns capture on. An
+  override of the OpenAI entry cannot set the mode. The library still cuts its configuration from the
+  root prototype too.
 
 ### Apply to a consumer
 
 Move every `@opentelemetry/*` package you install to the ranges above in one step, then reinstall and
 start the application once. A host on 0.84.x / 0.302.x does not satisfy the peer ranges of this version
-and must upgrade before it adopts it. If you set
-`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`, read `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`
-instead.
+and must upgrade before it adopts it. If you relied on
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` to record OpenAI message content, set
+`instrumentations.captureMessageContent: true` instead.
 
 ## [1.3.0] - 2026-12-15
 

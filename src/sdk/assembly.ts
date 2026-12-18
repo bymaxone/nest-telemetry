@@ -34,6 +34,7 @@ const FS_INSTRUMENTATION = '@opentelemetry/instrumentation-fs'
 const HTTP_INSTRUMENTATION = '@opentelemetry/instrumentation-http'
 const IOREDIS_INSTRUMENTATION = '@opentelemetry/instrumentation-ioredis'
 const MYSQL2_INSTRUMENTATION = '@opentelemetry/instrumentation-mysql2'
+const OPENAI_INSTRUMENTATION = '@opentelemetry/instrumentation-openai'
 const REDIS_INSTRUMENTATION = '@opentelemetry/instrumentation-redis'
 
 /**
@@ -251,11 +252,20 @@ export function settleInstrumentations(instrumentations: unknown): {
     'instrumentations.sendLogs',
     readOwnOrClass(read, 'sendLogs', 'instrumentations.sendLogs')
   )
+  const captureMessageContent = requireBoolean(
+    'instrumentations.captureMessageContent',
+    readOwnOrClass(read, 'captureMessageContent', 'instrumentations.captureMessageContent')
+  )
   const overrides = settleOverrides(
     'instrumentations.overrides',
     readOwnOrClass(read, 'overrides', 'instrumentations.overrides')
   )
-  return { fs, sendLogs, overrides: overrides as InstrumentationConfigMap | undefined }
+  return {
+    fs,
+    sendLogs,
+    captureMessageContent,
+    overrides: overrides as InstrumentationConfigMap | undefined
+  }
 }
 
 /** The start of the name of every instrumentation `getNodeAutoInstrumentations` configures. */
@@ -321,13 +331,7 @@ export function buildInstrumentationConfig(
   signals: SignalPlan
 ): InstrumentationConfigMap {
   const instrumentations = settleInstrumentations(options.instrumentations)
-  // Records with no prototype: a name that a polluted root prototype holds is not an instrumentation of
-  // the host, and the lookups below must not find it.
-  const overrides = create(null) as Record<string, Record<string, unknown>>
-  for (const [name, config] of entries(instrumentations.overrides ?? {})) {
-    // `settleInstrumentations` copied the entry and dropped the settings that are absent.
-    overrides[name] = guardOverrideHooks(config as Record<string, unknown>)
-  }
+  const overrides = guardOverrides(instrumentations.overrides)
   const redactRedis = options.unsafe?.disableRedisArgumentRedaction !== true
   const disableLogSending = !(instrumentations.sendLogs ?? signals.sendLogs)
   const settings: Record<string, Record<string, unknown>> = {
@@ -349,6 +353,10 @@ export function buildInstrumentationConfig(
   })
   merged[HTTP_INSTRUMENTATION] = withParams
   merged[MYSQL2_INSTRUMENTATION] = maskStatements(merged[MYSQL2_INSTRUMENTATION])
+  merged[OPENAI_INSTRUMENTATION] = chooseMessageCapture(
+    merged[OPENAI_INSTRUMENTATION],
+    instrumentations.captureMessageContent === true
+  )
   const ignoreIncomingRequest = options.ignoreIncomingRequest
   if (isPresent(ignoreIncomingRequest)) {
     merged[HTTP_INSTRUMENTATION]['ignoreIncomingRequestHook'] =
@@ -363,6 +371,39 @@ export function buildInstrumentationConfig(
     }
   }
   return answerEveryName(merged)
+}
+
+/**
+ * Copies the host's overrides into a record with no prototype, each entry with its hooks guarded: a name that
+ * a polluted root prototype holds is not an instrumentation of the host, and the lookups must not find it.
+ *
+ * @param overrides - The overrides `settleInstrumentations` read, if any.
+ * @returns The guarded entries by instrumentation name.
+ */
+function guardOverrides(
+  overrides: InstrumentationConfigMap | undefined
+): Record<string, Record<string, unknown>> {
+  const guarded = create(null) as Record<string, Record<string, unknown>>
+  for (const [name, config] of entries(overrides ?? {})) {
+    // `settleInstrumentations` copied the entry and dropped the settings that are absent.
+    guarded[name] = guardOverrideHooks(config as Record<string, unknown>)
+  }
+  return guarded
+}
+
+/**
+ * Writes the capture mode of the OpenAI instrumentation after the merge, so a host override cannot set it:
+ * the library option decides, and upstream ranks an explicit mode above the environment variable.
+ *
+ * @param entry - The merged entry of the instrumentation, if any.
+ * @param capture - Whether the host asked for message content on spans.
+ * @returns A copy of the entry with no prototype and the explicit mode.
+ */
+function chooseMessageCapture(
+  entry: Record<string, unknown> | undefined,
+  capture: boolean
+): Record<string, unknown> {
+  return assign(create(null), entry, { captureContent: capture ? 'span_only' : 'no_content' })
 }
 
 /**
