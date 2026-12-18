@@ -13,8 +13,9 @@
  * - mysql2: a value bound to a `?` placeholder must not reach `db.query.text`. The library turns
  *   statement masking on, so the instrumentation never formats bound values into the statement; the
  *   proofs run the query under the preload, through a second installed copy of the driver and under a
- *   host's own masking hook. The control calls the instrumentation's own statement builder with
- *   `format` and masking off, which shows what the proofs would catch.
+ *   host's own masking hook. The control runs a second app through the same preload and exporter with
+ *   a value written into the statement text, which must reach the exported spans: it shows the
+ *   exporter path carries statement text, so the proofs above can fail.
  *
  * The mysql2 proofs were measured on a known range; outside it they fail and ask for a new
  * measurement instead of passing on a claim nobody checked.
