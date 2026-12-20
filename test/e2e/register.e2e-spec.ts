@@ -91,8 +91,8 @@ describe('the preload boot with the real SDK', () => {
     expect(collector.bodies).toHaveLength(0)
   })
 
-  it('registers nothing and warns of nothing from the SDK entry when OTEL_SDK_DISABLED is true', () => {
-    // Scenario: a host that starts the SDK in code calls registerEsmHook with telemetry disabled; it costs nothing.
+  it('emits no warning from the SDK entry when OTEL_SDK_DISABLED is true', () => {
+    // Scenario: a host that starts the SDK in code calls registerEsmHook with telemetry disabled and sees no warning.
     const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
     registerEsmHook({ env: { OTEL_SDK_DISABLED: 'true' } })
     expect(emitWarning).not.toHaveBeenCalled()
