@@ -35,6 +35,8 @@ const config: Config = {
   // production code resolve the same module instance — a dual-package hazard
   // would make `instanceof` checks return false across subpath boundaries.
   moduleNameMapper: {
+    // `import.meta` cannot be compiled to CommonJS: the SDK's library-url module is a stand-in here.
+    '^\\./library-url\\.mjs$': '<rootDir>/src/sdk/library-url.jest.ts',
     '^@bymax-one/nest-telemetry$': '<rootDir>/src/sdk/index.ts',
     '^@bymax-one/nest-telemetry/register$': '<rootDir>/src/register/index.ts',
     '^@bymax-one/nest-telemetry/nest$': '<rootDir>/src/nest/index.ts',

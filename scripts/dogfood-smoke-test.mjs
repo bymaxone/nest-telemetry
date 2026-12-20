@@ -50,7 +50,13 @@ let consumerDir
 // Every published subpath and the names it must export; each list is the public API of
 // its entry point.
 const EXPECTED_EXPORTS = {
-  sdk: ['startTelemetry', 'shutdownTelemetry', 'ignorePaths', 'DEFAULT_REDACTED_QUERY_PARAMS'],
+  sdk: [
+    'startTelemetry',
+    'shutdownTelemetry',
+    'ignorePaths',
+    'registerEsmHook',
+    'DEFAULT_REDACTED_QUERY_PARAMS'
+  ],
   register: [],
   nest: [
     'TelemetryModule',

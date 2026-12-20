@@ -22,6 +22,8 @@ const config: Config = {
   // Mirror the subpath aliases declared in tsconfig.json "paths" so e2e tests
   // and production code resolve the same module instance.
   moduleNameMapper: {
+    // `import.meta` cannot be compiled to CommonJS: the SDK's library-url module is a stand-in here.
+    '^\\./library-url\\.mjs$': '<rootDir>/src/sdk/library-url.jest.ts',
     '^@bymax-one/nest-telemetry$': '<rootDir>/src/sdk/index.ts',
     '^@bymax-one/nest-telemetry/register$': '<rootDir>/src/register/index.ts',
     '^@bymax-one/nest-telemetry/nest$': '<rootDir>/src/nest/index.ts',

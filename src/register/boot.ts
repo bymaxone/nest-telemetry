@@ -3,26 +3,14 @@
  * mutation-tested; the preload file itself is two lines that call it.
  * @layer register
  */
-import { createRequire } from 'node:module'
-
 import { emitWarning } from '../sdk/emit-warning'
 import { readTelemetryEnvironment } from '../sdk/environment'
 import { describeFailure } from '../sdk/error-code'
+import { registerLoaderHook, registerModuleHook } from '../sdk/esm-hook'
 import { absorbOwned, ownConstructor } from '../sdk/native-promise'
 import { NativePromise } from '../sdk/primordials'
 import { DISABLED_HANDLE, startTelemetry } from '../sdk/start'
 import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
-
-/**
- * The loader hook that lets OpenTelemetry instrument native ES modules. It runs on the application
- * thread, through `module.registerHooks`, and ships since `import-in-the-middle` 3.1.0.
- */
-export const ESM_HOOK_SPECIFIER = 'import-in-the-middle/register-hooks.mjs'
-
-/** What `ESM_HOOK_SPECIFIER` exports. */
-interface SynchronousHooks {
-  readonly register: () => void
-}
 
 /** What the boot depends on, injectable so a test can drive it without a loader or an SDK. */
 export interface BootDependencies {
@@ -33,9 +21,6 @@ export interface BootDependencies {
   /** Starts the SDK. Defaults to `startTelemetry`. */
   readonly start?: (options: TelemetryOptions) => Promise<TelemetryHandle>
 }
-
-/** The code every warning about the loader hook carries, so an operator can filter on it. */
-const HOOK_WARNING_CODE = 'BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE'
 
 /**
  * Starts telemetry from the standard `OTEL_*` variables, for a `node --import` preload.
@@ -106,37 +91,4 @@ function startOrWarn(
       }
     })
   )
-}
-
-/**
- * Registers the loader hook, turning a failure into a warning.
- *
- * @param register - Registers a loader hook.
- * @param parentUrl - URL of the module the hook is resolved from.
- */
-function registerLoaderHook(
-  register: (specifier: string, parentUrl: string) => void,
-  parentUrl: string
-): void {
-  try {
-    register(ESM_HOOK_SPECIFIER, parentUrl)
-  } catch (error) {
-    emitWarning(
-      `The OpenTelemetry loader hook could not be registered (${describeFailure(error)}), so native ES modules are not instrumented. Install @opentelemetry/instrumentation with import-in-the-middle 3.1.0 or later to instrument them; CommonJS code is unaffected.`,
-      { type: 'Warning', code: HOOK_WARNING_CODE }
-    )
-  }
-}
-
-/**
- * The default loader-hook registration. The hook is resolved from `@opentelemetry/instrumentation`,
- * so it is the copy of `import-in-the-middle` the instrumentations subscribe to.
- *
- * @param specifier - The hook module.
- * @param parentUrl - URL `@opentelemetry/instrumentation` is resolved from.
- */
-function registerModuleHook(specifier: string, parentUrl: string): void {
-  const instrumentation = createRequire(parentUrl).resolve('@opentelemetry/instrumentation')
-  const hooks: SynchronousHooks = createRequire(instrumentation)(specifier)
-  hooks.register()
 }

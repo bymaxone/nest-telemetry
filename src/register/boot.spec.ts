@@ -5,11 +5,8 @@
  */
 import { createRequire } from 'node:module'
 
-import type {
-  BootDependencies,
-  ESM_HOOK_SPECIFIER as EsmHookSpecifier,
-  bootFromEnvironment as BootFromEnvironment
-} from './boot'
+import type { BootDependencies, bootFromEnvironment as BootFromEnvironment } from './boot'
+import type { ESM_HOOK_SPECIFIER as EsmHookSpecifier } from '../sdk/esm-hook'
 import type { TelemetryHandle, TelemetryOptions } from '../sdk/types'
 
 // Joined at run time: written out, a secret scanner reads the address as a leaked credential.
@@ -21,7 +18,8 @@ let ESM_HOOK_SPECIFIER: typeof EsmHookSpecifier
 let bootFromEnvironment: typeof BootFromEnvironment
 
 beforeAll(async () => {
-  ;({ ESM_HOOK_SPECIFIER, bootFromEnvironment } = await import('./boot'))
+  ;({ ESM_HOOK_SPECIFIER } = await import('../sdk/esm-hook'))
+  ;({ bootFromEnvironment } = await import('./boot'))
 })
 
 const PARENT = 'file:///app/node_modules/@bymax-one/nest-telemetry/dist/register/index.mjs'
