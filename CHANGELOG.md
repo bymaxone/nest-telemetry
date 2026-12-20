@@ -23,6 +23,13 @@ heading here.
 - One copy of the package per process: mixing an older preload with the new in-code call can register the
   hook twice, because an older copy does not know the key that records a registration.
 
+### Apply to a derived backend
+
+- New exports `registerEsmHook` and the type `EsmHookOptions` from the SDK entry (`.`). Nothing to wire if the
+  application starts with the `./register` preload.
+- A host that starts the SDK in code and runs native ES modules calls `registerEsmHook()` first, before it
+  imports any instrumented module; it registers nothing under `OTEL_SDK_DISABLED=true`.
+
 ## [1.4.0] - 2026-12-18
 
 ### Changed
