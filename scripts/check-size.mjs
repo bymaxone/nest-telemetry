@@ -40,9 +40,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // Current measured sizes (brotli bytes, Node 26):
 //   sdk 17358          register 17138       nest 3190        admin 8736        observability 937
 //
-// Raised for `registerEsmHook` (#191): the sdk bundle now carries the exported hook registration and its
-// library-URL module (measured 17358 B, budget 17388 B), and the register bundle the shared once-flag on
-// `globalThis` that keeps the preload and the in-code call from registering twice (17138 B, budget 17168 B).
+// The sdk bundle carries the exported hook registration and its library-URL module; the register bundle
+// carries the once-flag on `globalThis` that keeps the preload and an in-code call from registering twice.
 //
 // The sdk and register bundles read at load every global binding they use after it, the timers and
 // the global object included.
