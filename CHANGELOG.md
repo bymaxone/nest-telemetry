@@ -10,6 +10,19 @@ heading here.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-20
+
+### Added
+
+- `registerEsmHook()` is exported from the SDK entry (`.`), so a host that starts the SDK in code can register
+  the ES-module loader hook that the `./register` preload registers. Without it, a native-ESM application
+  whose host called `startTelemetry()` itself exported no HTTP or ioredis span. It registers nothing under
+  `OTEL_SDK_DISABLED=true`, reports a failure as the `BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE` warning and never
+  throws, finds `@opentelemetry/instrumentation` from the library's own location as the preload does, and
+  registers once per process even when the preload ran too.
+- One copy of the package per process: mixing an older preload with the new in-code call can register the
+  hook twice, because an older copy does not know the key that records a registration.
+
 ## [1.4.0] - 2026-12-18
 
 ### Changed
@@ -1000,6 +1013,7 @@ First release.
 - Verification from the packed tarball: real `node --import` processes in a CommonJS and a native-ESM
   application, with planted secrets absent from the exported body and negative controls.
 
+[1.4.1]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.4.1
 [1.4.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.4.0
 [1.3.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.3.0
 [1.2.0]: https://github.com/bymaxone/nest-telemetry/releases/tag/v1.2.0
