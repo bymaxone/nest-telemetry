@@ -46,15 +46,18 @@ export interface EsmHookOptions {
  *
  * The hook is resolved from `@opentelemetry/instrumentation`, found from this library's own location, as the
  * preload does, so it is the copy of `import-in-the-middle` the instrumentations subscribe to. A hook that cannot be
- * registered is a warning (`BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`), never an exception, because CommonJS code
- * is instrumented without it. It registers once per process, whichever entry point calls it, and under
- * `OTEL_SDK_DISABLED=true` it registers nothing and loads nothing.
+ * registered is a warning (`BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE`), never an exception: CommonJS code is
+ * instrumented without it, and an environment that cannot be read is reported the same way. It registers once
+ * per process, whichever entry point calls it, and under `OTEL_SDK_DISABLED=true` it registers nothing and
+ * loads nothing.
  *
  * @param options - The environment to read.
  */
 export function registerEsmHook(options: EsmHookOptions = {}): void {
-  if (readTelemetryEnvironment(options.env).sdkDisabled) return
-  registerLoaderHook(registerModuleHook, LIBRARY_URL)
+  registerLoaderHook((specifier, from) => {
+    if (readTelemetryEnvironment(options.env).sdkDisabled) return
+    registerModuleHook(specifier, from)
+  }, LIBRARY_URL)
 }
 
 /**

@@ -168,6 +168,24 @@ describe('registerEsmHook', () => {
     expect(createRequire).not.toHaveBeenCalled()
   })
 
+  it('warns instead of throwing when the environment cannot be read', () => {
+    // Scenario: the host passes an environment whose getter throws; registering the hook is telemetry, so it is
+    // reported as a warning and the host goes on, as it does for a hook that cannot be loaded.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    const env = {
+      get OTEL_SERVICE_NAME(): string {
+        throw new Error('config unavailable')
+      }
+    }
+    expect(() => registerEsmHook({ env })).not.toThrow()
+    expect(createRequire).not.toHaveBeenCalled()
+    expect(emitWarning).toHaveBeenCalledWith(
+      expect.stringContaining('could not be registered'),
+      expect.objectContaining({ code: 'BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE' })
+    )
+    emitWarning.mockRestore()
+  })
+
   it('warns instead of throwing when the hook cannot be loaded', () => {
     // Scenario: the instrumentation peer is not installed.
     const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
