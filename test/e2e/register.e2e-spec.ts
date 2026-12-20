@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 
 import { context, propagation, trace } from '@opentelemetry/api'
 
-import { shutdownTelemetry } from '@bymax-one/nest-telemetry'
+import { registerEsmHook, shutdownTelemetry } from '@bymax-one/nest-telemetry'
 
 import { bootFromEnvironment } from '../../src/register/boot'
 
@@ -89,6 +89,47 @@ describe('the preload boot with the real SDK', () => {
     const handle = await bootFromEnvironment(PARENT, { env: { OTEL_SDK_DISABLED: 'true' } })
     expect(handle.enabled).toBe(false)
     expect(collector.bodies).toHaveLength(0)
+  })
+
+  it('emits no warning from the SDK entry when OTEL_SDK_DISABLED is true', () => {
+    // Scenario: a host that starts the SDK in code calls registerEsmHook with telemetry disabled and sees no warning.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    registerEsmHook({ env: { OTEL_SDK_DISABLED: 'true' } })
+    expect(emitWarning).not.toHaveBeenCalled()
+  })
+
+  it('warns instead of throwing from the SDK entry when the hook cannot be resolved from the library', () => {
+    // Scenario: the library's own location is a stand-in under Jest, so the hook cannot be resolved there; the call
+    // reports the code an operator filters on and returns, because the host must keep starting.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    // An earlier boot in this process registered the hook for real and recorded it, which would end this call early.
+    const registered = Symbol.for('@bymax-one/nest-telemetry/esm-hook-registered')
+    const before = Reflect.get(globalThis, registered)
+    Reflect.deleteProperty(globalThis, registered)
+    try {
+      expect(() => registerEsmHook()).not.toThrow()
+    } finally {
+      Reflect.set(globalThis, registered, before)
+    }
+    expect(emitWarning).toHaveBeenCalledWith(
+      expect.stringContaining('The OpenTelemetry loader hook could not be registered'),
+      { type: 'Warning', code: 'BYMAX_TELEMETRY_ESM_HOOK_UNAVAILABLE', detail: '' }
+    )
+  })
+
+  it('registers nothing a second time from the SDK entry once the hook is recorded as registered', () => {
+    // Scenario: the preload registered the hook; a host that also calls registerEsmHook gets no second
+    // registration and no warning, even from a library location the hook could not be resolved from.
+    const emitWarning = jest.spyOn(process, 'emitWarning').mockImplementation(() => undefined)
+    const registered = Symbol.for('@bymax-one/nest-telemetry/esm-hook-registered')
+    const before = Reflect.get(globalThis, registered)
+    Reflect.set(globalThis, registered, true)
+    try {
+      registerEsmHook()
+    } finally {
+      Reflect.set(globalThis, registered, before)
+    }
+    expect(emitWarning).not.toHaveBeenCalled()
   })
 
   it('reads the process environment when given the parent URL alone', async () => {

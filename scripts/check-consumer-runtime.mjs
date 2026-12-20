@@ -91,7 +91,13 @@ const PROBES = [
     env: { OTEL_SDK_DISABLED: 'true' },
     expectNoWarnings: true,
     entries: {
-      '.': ['startTelemetry', 'shutdownTelemetry', 'ignorePaths', 'DEFAULT_REDACTED_QUERY_PARAMS'],
+      '.': [
+        'startTelemetry',
+        'shutdownTelemetry',
+        'ignorePaths',
+        'registerEsmHook',
+        'DEFAULT_REDACTED_QUERY_PARAMS'
+      ],
       './register': []
     },
     esmOnly: ['./register'],

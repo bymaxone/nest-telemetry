@@ -21,6 +21,7 @@ import { join } from 'node:path'
 
 import { runBundleProofs } from './runtime-bundle-proofs.mjs'
 import { runDatabaseProofs } from './runtime-database-proofs.mjs'
+import { runEsmHookProofs } from './runtime-esm-hook-proofs.mjs'
 import { runLoggerProofs } from './runtime-logger-proofs.mjs'
 import { runWinstonProofs } from './runtime-winston-proofs.mjs'
 
@@ -143,10 +144,11 @@ registerHooks({
 })
 `
   )
-  // A preload that starts the SDK through the programmatic API and registers no loader hook.
+  // A preload that starts the SDK through the programmatic API and registers no loader hook. It flushes on a
+  // natural exit as the real preload does, so the control can only be empty for want of the hook.
   writeFileSync(
     join(consumerDir, 'no-hook-preload.mjs'),
-    `const { startTelemetry } = await import('${packageName}')\nawait startTelemetry({ env: process.env })\n`
+    `const { startTelemetry } = await import('${packageName}')\nconst handle = await startTelemetry({ env: process.env })\nprocess.once('beforeExit', () => void handle.shutdown())\n`
   )
   // A Nest application that makes one HTTP request, closes, and ends the process at once. A natural
   // exit would let the preload flush; `process.exit` does not, so the spans leave only if the
@@ -275,6 +277,7 @@ export async function runInstrumentationProofs({ consumerDir, packageName }) {
     }
 
     await runDatabaseProofs({ consumerDir, packageName, run, failures, redisHellos: redis.hellos })
+    await runEsmHookProofs({ consumerDir, packageName, run, failures })
     await runLoggerProofs({ consumerDir, packageName, run, failures })
     await runWinstonProofs({ consumerDir, packageName, run, failures })
     await runBundleProofs({ consumerDir, packageName, failures })

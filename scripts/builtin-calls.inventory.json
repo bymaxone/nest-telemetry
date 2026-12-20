@@ -366,6 +366,10 @@
     "count": 2,
     "class": "guarded"
   },
+  "src/sdk/esm-hook.ts|static|Symbol.for": {
+    "count": 1,
+    "class": "guarded"
+  },
   "src/sdk/export-failure.ts|static|Symbol.for": {
     "count": 1,
     "class": "guarded"

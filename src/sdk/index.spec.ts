@@ -19,6 +19,7 @@ describe('sdk entry point', () => {
     expect(Object.keys(entry).sort()).toEqual([
       'DEFAULT_REDACTED_QUERY_PARAMS',
       'ignorePaths',
+      'registerEsmHook',
       'shutdownTelemetry',
       'startTelemetry'
     ])
@@ -28,6 +29,7 @@ describe('sdk entry point', () => {
     // Scenario: calling the re-exports proves each getter resolves to the working function.
     expect(entry.ignorePaths([/^\/a$/])({ url: '/a' })).toBe(true)
     expect(entry.DEFAULT_REDACTED_QUERY_PARAMS).toContain('token')
+    expect(() => entry.registerEsmHook({ env: { OTEL_SDK_DISABLED: 'true' } })).not.toThrow()
     expect(typeof entry.startTelemetry).toBe('function')
     expect(typeof entry.shutdownTelemetry).toBe('function')
   })
