@@ -24,7 +24,7 @@ const config: Config = {
   setupFilesAfterEnv: ['<rootDir>/../scripts/jest-no-sockets.setup.cjs'],
   moduleNameMapper: {
     // `import.meta` cannot be compiled to CommonJS: the SDK's library-url module is a stand-in here.
-    '^\\./library-url\\.mjs$': '<rootDir>/sdk/library-url.jest.ts',
+    '^\\./library-url\\.mjs$': '<rootDir>/sdk/__tests__/library-url.jest.ts',
     '^@bymax-one/nest-telemetry$': '<rootDir>/sdk/index.ts',
     '^@bymax-one/nest-telemetry/register$': '<rootDir>/register/index.ts',
     '^@bymax-one/nest-telemetry/nest$': '<rootDir>/nest/index.ts',
