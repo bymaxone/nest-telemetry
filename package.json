@@ -147,7 +147,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@bymax-one/nest-core": "1.8.3",
+    "@bymax-one/nest-core": "1.9.0",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
@@ -188,7 +188,7 @@
     "ioredis": "^6.1.1",
     "jest": "^30.5.2",
     "lint-staged": "^17.7.0",
-    "mysql2": "3.26.6",
+    "mysql2": "3.27.0",
     "pino": "10.4.0",
     "prettier": "^3.10.2",
     "redis": "^6.4.0",
