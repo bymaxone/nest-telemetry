@@ -34,5 +34,9 @@
   {
     "file": "src/global-bindings.spec.ts",
     "reason": "Reads the text of the source files with the TypeScript compiler and imports only the table of names from the guard, so it executes no mutated code and judges no mutant; in the sandbox it would report the globalThis, Math and Function reads Stryker adds to every instrumented file."
+  },
+  {
+    "file": "src/check-api-surface.spec.ts",
+    "reason": "Runs scripts/check-api-surface.mjs as a child process against small dist directories and imports nothing from src/, so it judges no mutant."
   }
 ]

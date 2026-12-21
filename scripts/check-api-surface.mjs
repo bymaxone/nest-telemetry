@@ -53,8 +53,37 @@ import { fileURLToPath } from 'node:url'
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
 
+/**
+ * Limits on every child process. A hung one is killed outright, since a child can ignore
+ * SIGTERM. A synchronous call then fails with ETIMEDOUT; an asynchronous `spawn` closes with a null
+ * code and the signal SIGKILL, and emits no error.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
+
 const DECLARATION_FILE_RE = /\.d\.c?ts$/
 const STABLE_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)$/
+
+/**
+ * Prints one statement without comments, with every string literal rewritten to one quote style.
+ * The printer keeps the quotes of the source, and a formatter or bundler that changes only them
+ * leaves the types as they were.
+ *
+ * @param {import('typescript').Printer} printer - Printer that drops comments.
+ * @param {import('typescript').Statement} statement - Statement of `source`.
+ * @param {import('typescript').SourceFile} source - File that holds `statement`.
+ * @returns {string} The statement's text.
+ */
+function printStatement(printer, statement, source) {
+  const requote = (context) => {
+    const visit = (node) =>
+      ts.isStringLiteral(node)
+        ? ts.factory.createStringLiteral(node.text, false)
+        : ts.visitEachChild(node, visit, context)
+    return (root) => ts.visitNode(root, visit)
+  }
+  const [rewritten] = ts.transform(statement, [requote]).transformed
+  return printer.printNode(ts.EmitHint.Unspecified, rewritten, source)
+}
 
 /**
  * Prints one declaration file in a form that ignores comments and formatting.
@@ -83,7 +112,7 @@ export function normalizeDeclarations(text) {
         specifiers.push(JSON.stringify([typeOnly, local, element.name.text]))
       }
     } else {
-      kept.push(printer.printNode(ts.EmitHint.Unspecified, statement, source))
+      kept.push(printStatement(printer, statement, source))
     }
   }
   const directives = referenceDirectives(text)
@@ -166,7 +195,7 @@ export function declarationsByName(text) {
         )
       }
     } else {
-      add(statementName(statement), printer.printNode(ts.EmitHint.Unspecified, statement, source))
+      add(statementName(statement), printStatement(printer, statement, source))
     }
   }
   add('reference directives', referenceDirectives(text).join('\n'))
@@ -262,6 +291,10 @@ function compareVersions(a, b) {
 /**
  * The highest stable version below `current`, or `undefined` when there is none.
  *
+ * Strictly below `current`: this gate runs on the release PR, where `current` is not published yet,
+ * so the baseline is the last release. Run by hand between releases (package.json still holds the
+ * published version) it compares against the version before that, a superset of what changed.
+ *
  * @param {readonly string[]} published - Every published version.
  * @param {string} current - Version being released.
  */
@@ -353,9 +386,29 @@ function lineDiff(left, right) {
   return lines.join('\n')
 }
 
+/**
+ * The environment for the nested `npm pack` of the previous version. A `npm publish --dry-run`
+ * exports `npm_config_dry_run` to its lifecycle scripts, and a pack that inherits it writes no
+ * file, so it is removed. The given environment is not changed.
+ *
+ * @param {NodeJS.ProcessEnv} env - The environment to copy.
+ * @returns {NodeJS.ProcessEnv} A copy without `npm_config_dry_run`.
+ */
+export function packEnvironment(env) {
+  const copy = { ...env }
+  delete copy['npm_config_dry_run']
+  return copy
+}
+
 /** Runs a command and returns its stdout, throwing with its stderr on failure. */
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+function run(command, args, cwd, env = process.env) {
+  const result = spawnSync(command, args, {
+    ...CHILD_LIMITS,
+    cwd,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.error}`)
   }
@@ -390,14 +443,12 @@ function resolvePrevious(name, current, against) {
   if (previous === undefined) return undefined
   const scratch = mkdtempSync(join(tmpdir(), 'api-surface-pack-'))
   const packed = JSON.parse(
-    run('npm', [
-      'pack',
-      `${name}@${previous}`,
-      '--ignore-scripts',
-      '--json',
-      '--pack-destination',
-      scratch
-    ])
+    run(
+      'npm',
+      ['pack', `${name}@${previous}`, '--ignore-scripts', '--json', '--pack-destination', scratch],
+      undefined,
+      packEnvironment(process.env)
+    )
   )
   return {
     dist: unpack(join(scratch, packed[0].filename)),
@@ -451,10 +502,7 @@ function main() {
   return 1
 }
 
-/**
- * Whether Node was started on this file. Both sides are resolved to real paths: a symlinked
- * spelling that compared unequal would skip the run and still exit 0.
- */
+/** Whether Node was started on this module, comparing real paths so a symlinked spelling counts. */
 function isEntryPoint() {
   const entry = process.argv[1]
   return (
@@ -465,5 +513,5 @@ function isEntryPoint() {
 }
 
 if (isEntryPoint()) {
-  process.exit(main())
+  process.exitCode = main()
 }
