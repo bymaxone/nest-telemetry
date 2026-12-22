@@ -89,7 +89,7 @@ jobs:
         # always allowed, and the githubapp, actions and blob hosts serve GitHub Actions itself.
         # github.com serves the checkout and the registry serves the install. The hosts after the
         # registry are the ones README.md links to; the link check only notes a host it cannot reach.
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -218,10 +218,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gate"
           cp "$RUNNER_TEMP/package/$TARBALL" "$RUNNER_TEMP/gate/$TARBALL"
           export PACKAGE_TARBALL="$RUNNER_TEMP/gate/$TARBALL"
-          pnpm exec attw "$PACKAGE_TARBALL" --profile esm-only
-          pnpm check:runtime
-          node scripts/dogfood-smoke-test.mjs
-          pnpm size
+          # The type-resolution check (esm-only profile), the consumer load, the dogfood smoke test and
+          # the size budget, through the script CI runs too.
+          pnpm check:package
 
       - name: Upload the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -257,7 +256,7 @@ jobs:
         # always allowed, and the githubapp, actions and blob hosts serve GitHub Actions itself.
         # api.github.com serves the GitHub calls, the Release included; the registry takes the package,
         # and Fulcio and Rekor sign and log its provenance.
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
