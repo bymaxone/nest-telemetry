@@ -30,6 +30,9 @@ jobs:
       # Prettier knows, README.md and CHANGELOG.md included, which ship in the package.
       run-format-check: true
       run-build: false # build + integrity + size verified in the `verify` job below
+      # The type-resolution check, the consumer load, the dogfood smoke test and the size budget, run
+      # on the packed tarball. release.yml runs the same script.
+      package-gates-command: pnpm check:package
       unit-command: pnpm test:cov:all
       # Installs each of these at the floor of its declared range, then typechecks and tests.
       peer-floor: >-
