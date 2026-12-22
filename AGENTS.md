@@ -290,8 +290,8 @@ Each is blocking when a change introduces it, with the trigger named.
   other than an explicitly named `unsafe` option reported at boot.
 - A telemetry failure (exporter down, flush timeout, bad environment value) that crashes or blocks
   the host. `shutdownTelemetry()` rejecting on a refused flush is intended.
-- A `process.env` read outside `src/sdk/environment.ts`, or an entry under `dependencies` in
-  `package.json`.
+- A `process.env` read in `src/` outside `src/sdk/environment.ts`, or an entry under `dependencies`
+  in `package.json`.
 
 A `// Stryker disable next-line <Mutator>: <reason>` on an equivalent mutant is not a suppression.
 Language policy: `docs/` is English.
