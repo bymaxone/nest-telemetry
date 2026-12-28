@@ -641,18 +641,22 @@ describe('settleRegExpList', () => {
     expect(settleRegExpList('x', list)).toEqual([])
   })
 
-  it('refuses an empty copy whose keys hold the largest array index', () => {
-    // Scenario: 4294967294 is an array index, so a list that reads empty but has it hides an entry.
-    const list = new Proxy([] as RegExp[], {
-      ownKeys: (): string[] => ['4294967294'],
-      getOwnPropertyDescriptor: (): { value: RegExp; enumerable: true; configurable: true } => ({
-        value: /a/,
-        enumerable: true,
-        configurable: true
+  it.each(['0', '2147483648', '4294967294'])(
+    'refuses an empty list that carries the own index key %s',
+    (key) => {
+      // Scenario: an index key hides an entry whatever its size, including the two halves of the range a signed shift would mistake for a negative number.
+      const list = new Proxy([] as RegExp[], {
+        ownKeys: (): string[] => ['length', key],
+        getOwnPropertyDescriptor: (target, name): PropertyDescriptor | undefined =>
+          name === key
+            ? { value: /a/, enumerable: true, configurable: true }
+            : Reflect.getOwnPropertyDescriptor(target, name)
       })
-    })
-    expect(thrown(() => settleRegExpList('x', list))).toBeInstanceOf(TelemetryOptionError)
-  })
+      expect((thrown(() => settleRegExpList('x', list)) as Error).message).toBe(
+        'The x option must be an array of regular expressions, so the start was refused.'
+      )
+    }
+  )
 
   it('refuses an empty copy of an input that holds entries', () => {
     // Scenario: a stand-in whose length reads 0 while it holds an expression is not read as an empty list.
