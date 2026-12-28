@@ -23,8 +23,9 @@
  * exported name), sorted and printed once, so the exported names, their aliases and their
  * type-only-ness still count.
  *
- * There is deliberately no override flag: a difference without its note is resolved by
- * writing the note, never by switching the check off.
+ * There is deliberately no flag that waives a difference: one without its note is resolved by
+ * writing the note, never by switching the check off. `--first-release` only answers a registry
+ * 404 for a package that has history on record, and never replaces a comparison npm can make.
  *
  * Necessary, not sufficient: declarations carry no behaviour and no default values, so a
  * pass here proves the type surface is unchanged and nothing else about the release.
@@ -33,6 +34,8 @@
  *   node scripts/check-api-surface.mjs                   previous version from the registry
  *   node scripts/check-api-surface.mjs --against <path>  a directory holding `dist/`, or a
  *                                                        package tarball (offline)
+ *   node scripts/check-api-surface.mjs --first-release   accept a registry 404 although the
+ *                                                        repository records earlier releases
  */
 
 import { spawnSync } from 'node:child_process'
@@ -248,8 +251,8 @@ export function changelogSection(changelog, version) {
 }
 
 /**
- * The family's compatibility note: "Apply to a derived backend", or the older spelling "Apply to
- * a consumer", as a markdown heading of any level (an emoji may precede it) or as a bold
+ * The family's compatibility note: "Apply to a derived backend", or its alternative spelling
+ * "Apply to a consumer", as a markdown heading of any level (an emoji may precede it) or as a bold
  * lead-in, optionally after a list dash, at the start of a line.
  */
 const COMPATIBILITY_NOTE_RE =
@@ -355,35 +358,154 @@ export function compareDist(previousDist, currentDist) {
   return differences
 }
 
-/** A line diff of two texts: `-` for removed lines, `+` for added ones, in file order. */
+/** The most table cells the exact line diff may allocate; a larger difference falls back to Myers. */
+const MAX_TABLE_CELLS = 2 ** 24
+
+/**
+ * A line diff of two texts: `-` for removed lines, `+` for added ones, in file order.
+ *
+ * The lines both texts share at the start are never compared again. What is left is diffed with a
+ * longest-common-subsequence table when it fits `MAX_TABLE_CELLS`. When it does not, the shared
+ * end is trimmed too, and a remainder that still does not fit goes to a linear-space Myers diff,
+ * so a large declaration file with many changes neither exhausts memory nor reaches the size
+ * limit of a `Map`. Every path gives a minimal diff.
+ */
 function lineDiff(left, right) {
   const a = left.split('\n')
   const b = right.split('\n')
-  // Longest-common-subsequence lengths of the suffixes a[i..] and b[j..], keyed "i,j".
-  const common = new Map()
-  const lcs = (i, j) => common.get(`${i},${j}`) ?? 0
+  let head = 0
+  while (head < a.length && head < b.length && a.at(head) === b.at(head)) head++
+  const lines = []
+  const fits = (n, m) => (n + 1) * (m + 1) <= MAX_TABLE_CELLS
+  if (fits(a.length - head, b.length - head)) {
+    tableDiff(a.slice(head), b.slice(head), lines)
+    return lines.join('\n')
+  }
+  let tail = 0
+  while (
+    tail < a.length - head &&
+    tail < b.length - head &&
+    a.at(a.length - 1 - tail) === b.at(b.length - 1 - tail)
+  ) {
+    tail++
+  }
+  const from = a.slice(head, a.length - tail)
+  const to = b.slice(head, b.length - tail)
+  if (fits(from.length, to.length)) tableDiff(from, to, lines)
+  else myersDiff(from, 0, from.length, to, 0, to.length, lines)
+  return lines.join('\n')
+}
+
+/** Appends the `-` and `+` lines of the exact longest-common-subsequence diff of two line lists. */
+function tableDiff(a, b, lines) {
+  const width = b.length + 1
+  // Longest-common-subsequence lengths of the suffixes a[i..] and b[j..], at i * width + j.
+  const common = new Uint32Array((a.length + 1) * width)
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
-      common.set(
-        `${i},${j}`,
-        a.at(i) === b.at(j) ? lcs(i + 1, j + 1) + 1 : Math.max(lcs(i + 1, j), lcs(i, j + 1))
-      )
+      common[i * width + j] =
+        a.at(i) === b.at(j)
+          ? common[(i + 1) * width + j + 1] + 1
+          : Math.max(common[(i + 1) * width + j], common[i * width + j + 1])
     }
   }
-  const lines = []
   let i = 0
   let j = 0
   while (i < a.length || j < b.length) {
     if (i < a.length && j < b.length && a.at(i) === b.at(j)) {
       i++
       j++
-    } else if (j < b.length && (i === a.length || lcs(i, j + 1) >= lcs(i + 1, j))) {
+    } else if (
+      j < b.length &&
+      (i === a.length || common[i * width + j + 1] >= common[(i + 1) * width + j])
+    ) {
       lines.push(`+ ${b.at(j++)}`)
     } else {
       lines.push(`- ${a.at(i++)}`)
     }
   }
-  return lines.join('\n')
+}
+
+/**
+ * Appends the `-` and `+` lines of a minimal diff of a[aLo..aHi) and b[bLo..bHi) in linear space:
+ * the middle snake of Myers' algorithm splits the problem in two, and each half is solved the same
+ * way until one side is empty.
+ */
+function myersDiff(a, aLo, aHi, b, bLo, bHi, lines) {
+  while (aLo < aHi && bLo < bHi && a.at(aLo) === b.at(bLo)) {
+    aLo++
+    bLo++
+  }
+  while (aLo < aHi && bLo < bHi && a.at(aHi - 1) === b.at(bHi - 1)) {
+    aHi--
+    bHi--
+  }
+  if (aLo === aHi) {
+    for (let j = bLo; j < bHi; j++) lines.push(`+ ${b.at(j)}`)
+    return
+  }
+  if (bLo === bHi) {
+    for (let i = aLo; i < aHi; i++) lines.push(`- ${a.at(i)}`)
+    return
+  }
+  const [x0, y0, x1, y1] = middleSnake(a, aLo, aHi, b, bLo, bHi)
+  myersDiff(a, aLo, aLo + x0, b, bLo, bLo + y0, lines)
+  myersDiff(a, aLo + x1, aHi, b, bLo + y1, bHi, lines)
+}
+
+/**
+ * The middle snake of a[aLo..aHi) against b[bLo..bHi), as `[x0, y0, x1, y1]` offsets from the two
+ * starts: the diagonal run of equal lines where the forward and the backward search first meet.
+ * Both searches keep only the furthest x of each diagonal, so the memory used is linear.
+ */
+function middleSnake(a, aLo, aHi, b, bLo, bHi) {
+  const n = aHi - aLo
+  const m = bHi - bLo
+  const delta = n - m
+  const odd = (delta & 1) === 1
+  const reach = Math.ceil((n + m) / 2)
+  const offset = reach + 1
+  const forward = new Int32Array(2 * reach + 3)
+  const backward = new Int32Array(2 * reach + 3)
+  for (let d = 0; d <= reach; d++) {
+    for (let k = -d; k <= d; k += 2) {
+      let x =
+        k === -d || (k !== d && forward[offset + k - 1] < forward[offset + k + 1])
+          ? forward[offset + k + 1]
+          : forward[offset + k - 1] + 1
+      let y = x - k
+      const startX = x
+      const startY = y
+      while (x < n && y < m && a.at(aLo + x) === b.at(bLo + y)) {
+        x++
+        y++
+      }
+      forward[offset + k] = x
+      const mirror = delta - k
+      if (odd && mirror >= -(d - 1) && mirror <= d - 1 && x + backward[offset + mirror] >= n) {
+        return [startX, startY, x, y]
+      }
+    }
+    for (let k = -d; k <= d; k += 2) {
+      let x =
+        k === -d || (k !== d && backward[offset + k - 1] < backward[offset + k + 1])
+          ? backward[offset + k + 1]
+          : backward[offset + k - 1] + 1
+      let y = x - k
+      const startX = x
+      const startY = y
+      while (x < n && y < m && a.at(aHi - 1 - x) === b.at(bHi - 1 - y)) {
+        x++
+        y++
+      }
+      backward[offset + k] = x
+      const mirror = delta - k
+      if (!odd && mirror >= -d && mirror <= d && x + forward[offset + mirror] >= n) {
+        return [n - x, m - y, n - startX, m - startY]
+      }
+    }
+  }
+  throw new Error('the diff of two line lists always has a middle snake')
 }
 
 /**
@@ -423,21 +545,66 @@ function unpack(tarball) {
   return join(target, 'package', 'dist')
 }
 
-/** Resolves the `dist/` to compare against: `--against`, else the previous published version. */
-function resolvePrevious(name, current, against) {
+/**
+ * The tags of the repository the working directory belongs to, or none where git cannot list them
+ * (not a checkout, or no git). The variables of a git hook name the hook's repository, which is not
+ * necessarily this one, so none of them is passed on.
+ */
+function gitTags() {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))
+  )
+  const result = spawnSync('git', ['tag', '--list'], { ...CHILD_LIMITS, env, encoding: 'utf8' })
+  return result.status === 0 ? result.stdout.split('\n').filter((tag) => tag !== '') : []
+}
+
+/**
+ * The latest stable release below `current` that the repository itself records: a git tag `x.y.z` or
+ * `vx.y.z`, or a CHANGELOG heading `## [x.y.z]`.
+ *
+ * @param {readonly string[]} tags - Every tag of the repository.
+ * @param {string} changelog - Contents of CHANGELOG.md, empty when there is none.
+ * @param {string} current - Version being released.
+ * @returns {string | undefined} That version, or `undefined` when the repository records none.
+ */
+export function recordedRelease(tags, changelog, current) {
+  const headings = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map((match) => match[1])
+  return previousVersion([...tags.map((tag) => tag.replace(/^v/, '')), ...headings], current)
+}
+
+/**
+ * Resolves the `dist/` to compare against: `--against`, else the previous published version.
+ *
+ * @param {string} name - Package name.
+ * @param {string} current - Version being released.
+ * @param {string | undefined} against - A directory or tarball to compare against instead.
+ * @param {boolean} firstRelease - Accept a registry 404 although earlier releases are on record.
+ */
+function resolvePrevious(name, current, against, firstRelease) {
   if (against !== undefined) {
     const path = resolve(against)
     if (statSync(path).isDirectory()) return { dist: join(path, 'dist'), label: path }
     return { dist: unpack(path), label: path }
   }
-  // A package that has never been published answers `npm view` with E404. That is the state of the
-  // first release, where there is nothing to compare against, not a failure of the check.
+  // A package that has never been published answers `npm view` with E404, and that is the state of
+  // the first release: nothing to compare against. A wrong registry, a scope mapped elsewhere and a
+  // missing token answer the same, and there the gate would pass having compared nothing. So a 404
+  // counts as a first release only where the repository records no earlier one.
   let published
   try {
     published = JSON.parse(run('npm', ['view', name, 'versions', '--json']))
   } catch (error) {
-    if (error instanceof Error && error.message.includes('E404')) return undefined
-    throw error
+    if (!(error instanceof Error) || !error.message.includes('E404')) throw error
+    const changelog = existsSync('CHANGELOG.md') ? readFileSync('CHANGELOG.md', 'utf8') : ''
+    const recorded = firstRelease ? undefined : recordedRelease(gitTags(), changelog, current)
+    if (recorded === undefined) return undefined
+    throw new Error(
+      `npm answered E404 for ${name}, but this repository records release ${recorded} before ${current}, ` +
+        'so the 404 is not read as a first release. It also comes from the wrong registry, a scope mapped ' +
+        'to another one or a token without access: check `npm config get registry`, the scope registry ' +
+        `and the access of this job. If ${name} was in fact never published, run with --first-release.`,
+      { cause: error }
+    )
   }
   const previous = previousVersion(Array.isArray(published) ? published : [published], current)
   if (previous === undefined) return undefined
@@ -462,7 +629,12 @@ function main() {
   const flag = args.indexOf('--against')
   const against = flag === -1 ? undefined : args[flag + 1]
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
-  const previous = resolvePrevious(manifest.name, manifest.version, against)
+  const previous = resolvePrevious(
+    manifest.name,
+    manifest.version,
+    against,
+    args.includes('--first-release')
+  )
   if (previous === undefined) {
     console.log(`No earlier published version of ${manifest.name}: nothing to compare against.`)
     return 0

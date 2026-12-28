@@ -23,9 +23,14 @@
  *   CONST_TABLES_TIMEOUT_MS (default 300000) has its process group killed and is listed as
  *   TIMEOUT: run again only when the command did not already run in band. The limit is per run,
  *   and a mutant runs at most twice. A failed test beside a suite that failed to run, or beside
- *   a dead runner process, is CRASH-ONLY too. Every run gets `--forceExit`, so an open handle
- *   does not leave jest idle. None of the three is a kill, and a load failure the mutant causes
- *   is proven by hand;
+ *   a dead runner process, is CRASH-ONLY too. None of the three is a kill, and a load failure the
+ *   mutant causes is proven by hand;
+ * - a jest command gets `--forceExit` on every run, so an open handle does not leave jest idle,
+ *   and the in-band rerun above. A command is jest when an argument names jest (`jest`, a path
+ *   ending `bin/jest` or `jest.js`, also after `node` or `pnpm exec`), or when it is `pnpm <name>`
+ *   or `pnpm run <name>` and `scripts.<name>` of the root package.json has a word that names jest;
+ *   the arguments after that name are then jest's. Any other command, `npm run` included, runs
+ *   as given: no added flag, no rerun, and its verdicts come from the first run alone;
  * - it prints the survivors, the crash-only, load-failure and timeout mutants and exits 1 when
  *   there are any.
  *
@@ -104,9 +109,22 @@ function loadTypeScript(root) {
   return createRequire(join(root, 'package.json'))('typescript')
 }
 
+/**
+ * Limits on a short child process. A hung one is killed outright, since a child can ignore SIGTERM,
+ * and a synchronous call then throws ETIMEDOUT. The test command has its own limit, RUN_TIMEOUT_MS.
+ */
+const CHILD_LIMITS = { timeout: 30_000, killSignal: 'SIGKILL' }
+
+/** The one line printed when SIGINT or SIGTERM stops a run, after the source file is restored. */
+const INTERRUPTED =
+  'Interrupted: the run was stopped and the source file is back to its original text.\n'
+
 /** Paths, relative to the root, of the tracked files that may hold a table. */
 function candidateFiles(root, src, only) {
+  // A listing that hangs, fails or is killed throws and ends the run with exit 2; it must never
+  // read as an empty listing, which would report "no table" with exit 0.
   const listing = execFileSync('git', ['ls-files', '-z', '--', src], {
+    ...CHILD_LIMITS,
     cwd: root,
     encoding: 'utf8'
   })
@@ -245,8 +263,10 @@ function stopRunning() {
 /** Runs the test command once and resolves with how it ended: an exit status or a signal. */
 function runCommand(root, command, file) {
   const [program, ...args] = command.map((part) => part.replaceAll('{file}', file))
-  // A test that leaves a server or a timer open would otherwise keep the runner idle forever.
-  if (!args.includes('--forceExit')) args.push('--forceExit')
+  // A test that leaves a server or a timer open would otherwise keep jest idle forever.
+  if (jestArgumentsFrom(root, command) !== -1 && !args.includes('--forceExit')) {
+    args.push('--forceExit')
+  }
   return new Promise((done) => {
     running = spawn(program, args, {
       cwd: root,
@@ -348,16 +368,47 @@ export function verdictOf(outcome) {
   return failedTests(output) ? 'killed' : 'crash'
 }
 
+/** An argument that names jest: the bare name, or a path to its binary or its `jest.js`. */
+const JEST_WORD = /(^|\/)jest(\.js)?$/
+
+/** Whether `scripts.<name>` of the package.json at `root` has a word that names jest. */
+function scriptStartsJest(root, name) {
+  try {
+    const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {}
+    const script = Object.entries(scripts).find(([key]) => key === name)?.[1]
+    return typeof script === 'string' && script.split(/\s+/).some((word) => JEST_WORD.test(word))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where jest's own arguments begin in the command, or -1 when the command is not jest. It is jest
+ * when an argument names jest (`jest`, `.../bin/jest`, `.../jest.js`, also after `node` or
+ * `pnpm exec`), or when it is `pnpm <name>` or `pnpm run <name>` and that script of the root
+ * package.json has a word that names jest. Anything else, `npm run` included, runs as given.
+ */
+function jestArgumentsFrom(root, command) {
+  const named = command.findIndex((part) => JEST_WORD.test(part))
+  if (named !== -1) return named + 1
+  if (command[0] !== 'pnpm') return -1
+  const at = command[1] === 'run' ? 2 : 1
+  const name = command.at(at)
+  return name !== undefined && !name.startsWith('-') && scriptStartsJest(root, name) ? at + 1 : -1
+}
+
 /** Jest's worker options that take their value from the next argument. */
 const WORKER_OPTIONS = new Set(['-w', '--maxWorkers', '--max-workers'])
 
 /**
- * The command with `--runInBand`, without the worker count jest refuses to combine with it. Only
- * the arguments after the jest binary are filtered: before it, `-w` belongs to a package manager.
+ * A jest command with `--runInBand`, without the worker count jest refuses to combine with it. Only
+ * the arguments after the jest binary, or after the script name that starts it, are filtered:
+ * before them, `-w` belongs to a package manager. Any other command is returned as it is.
  */
-function inBand(command) {
-  const runner = command.findIndex((part) => /(^|\/)jest(\.js)?$/.test(part))
-  const jestArgument = (index) => runner !== -1 && index > runner
+function inBand(root, command) {
+  const from = jestArgumentsFrom(root, command)
+  if (from === -1) return command
+  const jestArgument = (index) => index >= from
   const kept = command.filter(
     (part, index) =>
       !jestArgument(index) ||
@@ -371,7 +422,7 @@ function inBand(command) {
 }
 
 /**
- * Runs the command for one mutant. A crash or a load failure is run once more in band, so a worker
+ * Runs the command for one mutant. A jest command's crash or load failure is run once more in band, so a worker
  * crash is not taken for the mutant's doing. So is a timeout, unless the command already ran in
  * band, where a second wait would only repeat the first. The rerun's command has passed on the
  * unmutated file before any mutant is written, so a failed test there is the mutant's doing.
@@ -379,11 +430,12 @@ function inBand(command) {
 export async function judge(root, command, file) {
   const first = verdictOf(await runCommand(root, command, file))
   const retry =
-    first === 'crash' ||
-    first === 'load-failure' ||
-    (first === 'timeout' && !command.includes('--runInBand'))
+    jestArgumentsFrom(root, command) !== -1 &&
+    (first === 'crash' ||
+      first === 'load-failure' ||
+      (first === 'timeout' && !command.includes('--runInBand')))
   if (!retry) return first
-  const again = verdictOf(await runCommand(root, inBand(command), file))
+  const again = verdictOf(await runCommand(root, inBand(root, command), file))
   return again === 'killed' ? 'killed-after-rerun' : again
 }
 
@@ -392,7 +444,7 @@ export async function judge(root, command, file) {
  * rerun spells it: a command that fails on its own would "kill" every mutant it judges.
  */
 async function requirePassing(root, command, file) {
-  const rerun = inBand(command)
+  const rerun = inBand(root, command)
   const same = isDeepStrictEqual(rerun, command)
   for (const [run, name] of same
     ? [[command, 'The test command']]
@@ -406,6 +458,21 @@ async function requirePassing(root, command, file) {
       throw new Error(`${name} fails on the unmutated file ${file}; fix it first.`)
     }
   }
+}
+
+/**
+ * Reads each file and builds its mutants, then runs the baseline for every file that has any.
+ * Every file is checked before any is mutated: a run that cannot judge one does not start.
+ */
+async function preparedTargets(ts, root, files, command) {
+  const targets = files
+    .map((file) => {
+      const checked = readFileSync(join(root, file), 'utf8')
+      return { file, checked, mutants: mutantsOf(ts, file, checked) }
+    })
+    .filter(({ mutants }) => mutants.length > 0)
+  for (const { file } of targets) await requirePassing(root, command, file)
+  return targets
 }
 
 /**
@@ -425,22 +492,19 @@ async function survivorsOf(ts, root, files, command) {
   const onSignal = () => {
     stopRunning()
     restore()
+    // The run has to stop at once, so the process exits here instead of setting an exit code and
+    // returning. The line is fixed and short, and it is true before any file was mutated too: the
+    // file is then as it was.
+    process.stderr.write(INTERRUPTED)
     process.exit(EXIT_USAGE)
   }
   process.once('SIGINT', onSignal)
   process.once('SIGTERM', onSignal)
-  const targets = files
-    .map((file) => {
-      const checked = readFileSync(join(root, file), 'utf8')
-      return { file, checked, mutants: mutantsOf(ts, file, checked) }
-    })
-    .filter(({ mutants }) => mutants.length > 0)
+  const targets = await preparedTargets(ts, root, files, command)
   survivors.tested = {
     mutants: targets.reduce((sum, { mutants }) => sum + mutants.length, 0),
     files: targets.length
   }
-  // Every file is checked before any is mutated: a run that cannot judge one does not start.
-  for (const { file } of targets) await requirePassing(root, command, file)
   for (const { file, checked, mutants } of targets) {
     const absolute = join(root, file)
     // The mutants and the restore come from the text the command passed on. Writing either over
@@ -473,7 +537,8 @@ async function main() {
     process.stderr.write(
       'Usage: node scripts/mutate-const-tables.mjs [options] -- <command> [args...]\n'
     )
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
+    return
   }
   const files = candidateFiles(root, src, only)
   const survivors = await survivorsOf(loadTypeScript(root), root, files, command)
@@ -481,7 +546,8 @@ async function main() {
   // A run that tested nothing must not read as a run that killed everything.
   if (mutants === 0 && only !== '') {
     process.stderr.write(`No \`as const\` table matched --only "${only}"; nothing was tested.\n`)
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
+    return
   }
   if (mutants === 0) {
     console.log('There is no `as const` table to mutate; nothing was tested.')
@@ -523,5 +589,5 @@ function isEntryPoint() {
 if (isEntryPoint())
   main().catch((error) => {
     process.stderr.write(`${error.message}\n`)
-    process.exit(EXIT_USAGE)
+    process.exitCode = EXIT_USAGE
   })
