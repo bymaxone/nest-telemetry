@@ -38,5 +38,9 @@
   {
     "file": "src/check-api-surface.spec.ts",
     "reason": "Runs scripts/check-api-surface.mjs as a child process against small dist directories and imports nothing from src/, so it judges no mutant."
+  },
+  {
+    "file": "src/mutate-const-tables.spec.ts",
+    "reason": "Runs scripts/mutate-const-tables.mjs as a child process against fixture trees in a temporary directory and imports nothing from src/, so it judges no mutant."
   }
 ]

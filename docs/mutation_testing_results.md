@@ -37,6 +37,7 @@ the reason next to each file name:
 | `src/decision-awaits.spec.ts`                | Reads the source text with the TypeScript compiler                                  |
 | `src/builtin-calls.spec.ts`                  | Reads the source text with the TypeScript compiler; imports only the table of names |
 | `src/global-bindings.spec.ts`                | Reads the source text with the TypeScript compiler; imports only the table of names |
+| `src/mutate-const-tables.spec.ts`            | Runs `scripts/mutate-const-tables.mjs` as a child process                           |
 
 Only those that import the table of names reach `src/`: they import `GUARDED_BUILTINS` from
 `src/sdk/prototype-guard.ts`, and `jest.stryker.config.ts` leaves them out of the mutation run: the
