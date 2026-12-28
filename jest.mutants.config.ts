@@ -1,8 +1,9 @@
 /**
  * Jest configuration for `scripts/mutate-const-tables.mjs`: `jest.config.ts` with the type check of
- * ts-jest turned off. A removed property that other code reads would fail the type check and count
- * as killed, which Stryker would not, so only a failed assertion may kill a mutant. Keep the
- * module mapping in step with `jest.config.ts`.
+ * ts-jest turned off. With the check on, a removed property that other code reads fails to compile,
+ * and the script lists that mutant as LOAD-FAILURE, not as killed, which needs a proof by hand. With
+ * the check off the suites run, and only a failed assertion kills a mutant. Keep the module mapping
+ * in step with `jest.config.ts`.
  *
  * Layer: repository tooling.
  */
