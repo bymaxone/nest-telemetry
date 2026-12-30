@@ -34,14 +34,18 @@ overrides:
   # fixed only in glob 15.0.5, with no backport inside the majors in use. glob is reached only through
   # the test tooling (@jest/reporters, jest-config, jest-runtime and test-exclude). Dev-only:
   # `dependencies` is empty and `files` ships only dist, LICENSE, README.md and CHANGELOG.md. glob needs
-  # a minimatch that the minimatch floor below already guarantees. REMOVE when `pnpm why glob` shows no
-  # parent asking for a range below this floor.
+  # minimatch 11, which the minimatch floor below guarantees: do not remove that floor while glob is
+  # floored, because glob on an older minimatch matches nothing and reports no error. REMOVE when
+  # `pnpm why glob` shows no parent asking for a range below this floor.
   'glob@10': '^15.0.5'
   'glob@13': '^15.0.5'
-  # GHSA-p9q2-3w37-w9wr (medium, 5.9, compile-time CPU denial of service) affects minimatch >=11.0.0
-  # <11.0.25 and is fixed in 11.0.25, so the floor is 11.0.25. It also covers GHSA-3924-r96c-gp9w
-  # (low, 11.0.6 to 11.0.9). The 11 line needs its own entry: parents that ask for ^11 are not
-  # matched by the selectors for older majors.
+  # minimatch >=7 <11.0.1 (GHSA-g3hv-75wg-m249) is patched only in 11.0.1, with no backport inside the
+  # majors in use, so the 9 and 10 lines are floored onto 11. GHSA-p9q2-3w37-w9wr (medium, 5.9,
+  # compile-time CPU denial of service) affects minimatch >=11.0.0 <11.0.25 and is fixed in 11.0.25, so
+  # the floor is 11.0.25. It also covers GHSA-3924-r96c-gp9w (low, 11.0.6 to 11.0.9). The 11 line needs
+  # its own entry: parents that ask for ^11 are not matched by the selectors for older majors. REMOVE
+  # when `pnpm why minimatch` shows no parent asking for a range below this floor, and not while glob
+  # is floored (see above).
   'minimatch@9': '^11.0.25'
   'minimatch@10': '^11.0.25'
   'minimatch@11': '^11.0.25'
