@@ -30,20 +30,21 @@ overrides:
   # Dev-only: `dependencies` is empty and `files` ships only dist, LICENSE, README.md and
   # CHANGELOG.md.
   'qs': '^6.16.1'
-  # glob >=9 <14.0.2 (GHSA-3g3m-2fjr-6pw4) and minimatch >=7 <11.0.1 (GHSA-g3hv-75wg-m249): both are
-  # patched only at glob 14.0.2 and minimatch 11.0.1, with no backport inside the majors in use. They
-  # are reached through the test, mutation and lint tooling, and through the optional OpenTelemetry
-  # resource detectors (rimraf under gaxios under resource-detector-gcp, a detector this library never
-  # selects). Dev-only: `dependencies` is empty and `files` ships only dist, LICENSE, README.md and
-  # CHANGELOG.md. glob 14 needs minimatch 11, so the two move together: flooring one alone leaves glob
-  # matching nothing and saying nothing. REMOVE when `pnpm why glob` and `pnpm why minimatch` show no
-  # parent asking for a range below these floors.
-  'glob@10': '^14.0.2'
-  'glob@13': '^14.0.2'
-  # GHSA-p9q2-3w37-w9wr (medium, 5.9, compile-time CPU denial of service) affects minimatch >=11.0.0
-  # <11.0.25 and is fixed in 11.0.25, so the floor is 11.0.25. It also covers GHSA-3924-r96c-gp9w
-  # (low, 11.0.6 to 11.0.9). The 11 line needs its own entry: parents that ask for ^11 are not
-  # matched by the selectors for older majors.
+  # glob >=9 <15.0.5 (GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v, GHSA-ph72-6qx5-m2gq): the last of them is
+  # fixed only in glob 15.0.5, with no backport inside the majors in use. glob is reached only through
+  # the test tooling (@jest/reporters, jest-config, jest-runtime and test-exclude). Dev-only:
+  # `dependencies` is empty and `files` ships only dist, LICENSE, README.md and CHANGELOG.md. Keep this
+  # floor while minimatch is floored to 11 below: glob 10, which test-exclude 7 asks for, finds no files
+  # on minimatch 11 and reports no error. REMOVE when `pnpm why glob` shows no parent asking for a range
+  # below this floor.
+  'glob@10': '^15.0.5'
+  'glob@13': '^15.0.5'
+  # minimatch >=7 <11.0.1 (GHSA-g3hv-75wg-m249) is patched only in 11.0.1, with no backport inside the
+  # majors in use, so the 9 and 10 lines are floored onto 11. GHSA-p9q2-3w37-w9wr (medium, 5.9,
+  # compile-time CPU denial of service) affects minimatch >=11.0.0 <11.0.25 and is fixed in 11.0.25, so
+  # the floor is 11.0.25. It also covers GHSA-3924-r96c-gp9w (low, 11.0.6 to 11.0.9). The 11 line needs
+  # its own entry: parents that ask for ^11 are not matched by the selectors for older majors. REMOVE
+  # when `pnpm why minimatch` shows no parent asking for a range below this floor.
   'minimatch@9': '^11.0.25'
   'minimatch@10': '^11.0.25'
   'minimatch@11': '^11.0.25'
